@@ -1,0 +1,824 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="color-scheme" content="dark" />
+  <meta name="theme-color" content="#080809" />
+  <title>ReturnRoute — Make every journey carry something valuable</title>
+  <link rel="icon" type="image/svg+xml" href="assets/returnroute-logo.svg" />
+  <link rel="apple-touch-icon" href="assets/returnroute-logo.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&family=Cormorant+Garamond:ital,wght@0,400;0,600;1,400&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+
+  <!-- Iconic Intro Splash Animation Overlay -->
+  <div id="intro-splash" class="intro-splash" role="dialog" aria-label="ReturnRoute welcome animation">
+    <div class="splash-card">
+      <div class="splash-logo-wrap">
+        <span class="splash-ring" aria-hidden="true"></span>
+        <img src="assets/returnroute-logo.svg" alt="ReturnRoute logo" class="splash-logo" />
+      </div>
+      <h1 class="splash-title">ReturnRoute</h1>
+      <p class="splash-tagline">Make every journey carry something valuable.</p>
+      <div class="splash-progress" aria-hidden="true"><span></span></div>
+      <div class="splash-logos">
+        <span class="splash-credit">
+          <img src="assets/joseph-logo.jpg" alt="Joseph" class="attr-logo attr-logo-round" />
+          <span>Made by Joseph</span>
+        </span>
+        <span class="splash-sep" aria-hidden="true">·</span>
+        <span class="splash-credit">
+          <img src="assets/caimex-logo.jpg" alt="CAIMEX" class="attr-logo attr-logo-round" />
+          <span>CAIMEX</span>
+        </span>
+        <span class="splash-credit attr-partner-light-bg">
+          <img src="assets/cassava-ai-logo.svg" alt="Cassava AI" class="attr-logo-wide" />
+        </span>
+      </div>
+      <button type="button" class="btn btn-sm btn-outline splash-skip-btn" id="splash-skip-btn">Enter</button>
+    </div>
+  </div>
+
+  <div class="app-shell">
+    <!-- Desktop Left Indigo Icon Rail (inspired by REF.jpg) -->
+    <aside class="side-rail" aria-label="Primary navigation">
+      <div class="rail-brand" title="ReturnRoute">
+        <img src="assets/returnroute-logo.svg" alt="ReturnRoute logo" class="brand-logo-img" />
+      </div>
+
+      <nav class="rail-nav">
+        <button type="button" class="rail-btn is-active" data-view="explore" title="Explore Corridors & Trips" aria-label="Explore Corridors & Trips">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21"/><line x1="9" y1="3" x2="9" y2="18"/><line x1="15" y1="6" x2="15" y2="21"/></svg>
+          <span class="rail-label">Map</span>
+        </button>
+        <button type="button" class="rail-btn" data-view="sender" title="Send an Item" aria-label="Send an Item">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>
+          <span class="rail-label">Send</span>
+        </button>
+        <button type="button" class="rail-btn" data-view="operator" title="Operator Dashboard" aria-label="Operator Dashboard">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="1" y="3" width="15" height="13"/><polygon points="16 8 20 8 23 11 23 16 16 16 16 8"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/></svg>
+          <span class="rail-label">Trips</span>
+        </button>
+      </nav>
+
+      <div class="rail-footer">
+        <button type="button" class="rail-btn" data-view="safety" title="Safety, Prohibited Items & AI Prompt" aria-label="Safety & Help">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+          <span class="rail-label">Safety</span>
+        </button>
+      </div>
+    </aside>
+
+    <!-- Main Column -->
+    <div class="main-column">
+      <!-- Top Bar (inspired by REF.jpg) -->
+      <header class="topbar">
+        <div class="topbar-left">
+          <img src="assets/returnroute-logo.svg" alt="" class="topbar-logo-img" aria-hidden="true" />
+          <span class="brand-title" id="brand-secret-trigger" title="ReturnRoute">ReturnRoute</span>
+          <span class="brand-tag">Zimbabwe Spare-Capacity Logistics</span>
+        </div>
+
+        <div class="topbar-search">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+          <input id="global-search-input" type="search" placeholder="Search town, corridor, or vehicle..." aria-label="Search trips by town, corridor, or vehicle" />
+        </div>
+
+        <div class="topbar-right">
+          <span class="pill pill-demo" id="demo-mode-pill" hidden>Demo Data</span>
+          <button type="button" class="btn btn-sm btn-outline" id="demo-reset-btn" hidden title="Reset fictional demo trips and requests">Reset Demo</button>
+          <span class="pill pill-ai" id="ai-mode-pill">Checking AI...</span>
+          <button type="button" class="btn btn-sm btn-outline" id="theme-toggle-btn" aria-pressed="false" title="Switch between Dark and Light theme">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32l1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32l1.41-1.41"/></svg>
+            <span>Light</span>
+          </button>
+          <button type="button" class="btn btn-sm btn-outline" id="auth-nav-btn" data-view="auth">Sign In</button>
+        </div>
+      </header>
+
+      <main id="main-content" class="content-area">
+        <div id="toast-container" class="toast-container" aria-live="polite"></div>
+
+        <!-- ==================== EXPLORE / MAP WORKSPACE (Google Maps Style) ==================== -->
+        <section id="view-explore" class="view is-active" aria-labelledby="explore-heading">
+          <div class="workspace-header">
+            <div>
+              <h1 id="explore-heading">Corridor Map &amp; Open Capacity</h1>
+              <p class="muted small">Make every journey carry something valuable — inspect a corridor or book spare cargo space.</p>
+            </div>
+            <div class="segmented-control" role="group" aria-label="Quick actions">
+              <button type="button" class="seg-btn is-active" data-goto="explore">Corridor Map</button>
+              <button type="button" class="seg-btn" data-goto="sender">+ Send Item</button>
+              <button type="button" class="seg-btn" data-goto="operator">+ List Trip</button>
+            </div>
+          </div>
+
+          <div class="gmaps-stage neu-surface">
+            <!-- Full-Bleed Map Canvas (Google Maps when configured, artistic dark-mode Zimbabwe cartography SVG fallback) -->
+            <div class="gmaps-canvas-wrap" id="gmaps-canvas-wrap">
+              <div id="google-map-canvas" style="width:100%; height:100%; min-height:560px;" hidden></div>
+
+              <svg id="schematic-map-svg" class="corridor-svg" viewBox="0 0 1200 896" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Dark-mode Zimbabwe primary roads and cargo corridors map">
+                <rect width="1200" height="896" fill="#0d0f14"/>
+
+                <g id="map-viewport" transform="translate(0, 0) scale(1)">
+                  <image href="assets/zimbabwe-corridor-map.svg" x="0" y="0" width="1200" height="896" preserveAspectRatio="xMidYMid meet" />
+
+                  <!-- Subtle Animated Corridor Highlight Overlays (aligned to map.jpg corridors) -->
+                  <path id="route-harare-bulawayo" class="route-line" d="M 823 296 L 745 322 L 681 364 L 672 435 L 670 498 L 598 538 L 520 579" stroke="#C9A96E" stroke-width="5" stroke-opacity="0" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+                  <path id="route-harare-mutare" class="route-line" d="M 823 296 L 874 350 L 950 385 L 966 432 L 1002 449" stroke="#dfc08a" stroke-width="5" stroke-opacity="0" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+                  <path id="route-harare-masvingo" class="route-line" d="M 823 296 L 798 370 L 760 442 L 774 510 L 772 576" stroke="#dfc08a" stroke-width="5" stroke-opacity="0" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+                  <path id="route-harare-kariba" class="route-line" d="M 823 296 L 760 250 L 725 238 L 656 168 L 573 132" stroke="#34C76A" stroke-width="5" stroke-opacity="0" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+                  <path id="route-bulawayo-victoria falls" class="route-line" d="M 520 579 L 474 470 L 368 388 L 238 342 L 210 311" stroke="#C9A96E" stroke-width="5" stroke-opacity="0" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+
+                  <!-- Interactive Town Hotspots (click any town to filter trips) -->
+                  <g class="map-pin map-pin-hub" data-town-filter="Harare" tabindex="0" role="button" aria-label="Filter trips through Harare">
+                    <circle cx="823" cy="296" r="16" fill="#C9A96E" fill-opacity="0.14" stroke="#C9A96E" stroke-opacity="0.7" stroke-width="1.5"/>
+                    <circle cx="823" cy="296" r="5" fill="#C9A96E" stroke="#0d0f14" stroke-width="1.5"/>
+                    <text x="823" y="274" text-anchor="middle" class="map-pin-label">Harare</text>
+                  </g>
+                  <g class="map-pin" data-town-filter="Kadoma" tabindex="0" role="button" aria-label="Filter trips through Kadoma">
+                    <circle cx="681" cy="364" r="12" fill="#C9A96E" fill-opacity="0.1" stroke="#C9A96E" stroke-opacity="0.55" stroke-width="1.25"/>
+                    <circle cx="681" cy="364" r="3.8" fill="#C9A96E" stroke="#0d0f14" stroke-width="1.25"/>
+                    <text x="664" y="368" text-anchor="end" class="map-pin-label map-pin-label-sm">Kadoma</text>
+                  </g>
+                  <g class="map-pin" data-town-filter="Kwekwe" tabindex="0" role="button" aria-label="Filter trips through Kwekwe">
+                    <circle cx="672" cy="435" r="12" fill="#C9A96E" fill-opacity="0.1" stroke="#C9A96E" stroke-opacity="0.55" stroke-width="1.25"/>
+                    <circle cx="672" cy="435" r="3.8" fill="#C9A96E" stroke="#0d0f14" stroke-width="1.25"/>
+                    <text x="655" y="439" text-anchor="end" class="map-pin-label map-pin-label-sm">Kwekwe</text>
+                  </g>
+                  <g class="map-pin map-pin-hub" data-town-filter="Gweru" tabindex="0" role="button" aria-label="Filter trips through Gweru">
+                    <circle cx="670" cy="498" r="14" fill="#34C76A" fill-opacity="0.14" stroke="#34C76A" stroke-opacity="0.7" stroke-width="1.5"/>
+                    <circle cx="670" cy="498" r="4.5" fill="#34C76A" stroke="#0d0f14" stroke-width="1.5"/>
+                    <text x="690" y="502" text-anchor="start" class="map-pin-label">Gweru</text>
+                  </g>
+                  <g class="map-pin map-pin-hub" data-town-filter="Bulawayo" tabindex="0" role="button" aria-label="Filter trips through Bulawayo">
+                    <circle cx="520" cy="579" r="16" fill="#C9A96E" fill-opacity="0.14" stroke="#C9A96E" stroke-opacity="0.7" stroke-width="1.5"/>
+                    <circle cx="520" cy="579" r="5" fill="#C9A96E" stroke="#0d0f14" stroke-width="1.5"/>
+                    <text x="520" y="608" text-anchor="middle" class="map-pin-label">Bulawayo</text>
+                  </g>
+                  <g class="map-pin" data-town-filter="Mutare" tabindex="0" role="button" aria-label="Filter trips through Mutare">
+                    <circle cx="1002" cy="449" r="18" fill="transparent" />
+                    <circle cx="1002" cy="449" r="14" fill="#C9A96E" fill-opacity="0.12" stroke="#C9A96E" stroke-opacity="0.65" stroke-width="1.5"/>
+                    <circle cx="1002" cy="449" r="4.5" fill="#C9A96E" stroke="#0d0f14" stroke-width="1.5"/>
+                    <text x="984" y="453" text-anchor="end" class="map-pin-label">Mutare</text>
+                  </g>
+                  <g class="map-pin" data-town-filter="Masvingo" tabindex="0" role="button" aria-label="Filter trips through Masvingo">
+                    <circle cx="772" cy="576" r="14" fill="#C9A96E" fill-opacity="0.12" stroke="#C9A96E" stroke-opacity="0.65" stroke-width="1.5"/>
+                    <circle cx="772" cy="576" r="4.5" fill="#C9A96E" stroke="#0d0f14" stroke-width="1.5"/>
+                    <text x="772" y="603" text-anchor="middle" class="map-pin-label">Masvingo</text>
+                  </g>
+                  <g class="map-pin" data-town-filter="Kariba" tabindex="0" role="button" aria-label="Filter trips through Kariba">
+                    <circle cx="573" cy="132" r="14" fill="#34C76A" fill-opacity="0.14" stroke="#34C76A" stroke-opacity="0.65" stroke-width="1.5"/>
+                    <circle cx="573" cy="132" r="4.5" fill="#34C76A" stroke="#0d0f14" stroke-width="1.5"/>
+                    <text x="573" y="159" text-anchor="middle" class="map-pin-label">Kariba</text>
+                  </g>
+                  <g class="map-pin" data-town-filter="Victoria Falls" tabindex="0" role="button" aria-label="Filter trips through Victoria Falls">
+                    <circle cx="210" cy="311" r="18" fill="transparent" />
+                    <circle cx="210" cy="311" r="14" fill="#C9A96E" fill-opacity="0.12" stroke="#C9A96E" stroke-opacity="0.65" stroke-width="1.5"/>
+                    <circle cx="210" cy="311" r="4.5" fill="#C9A96E" stroke="#0d0f14" stroke-width="1.5"/>
+                    <text x="228" y="315" text-anchor="start" class="map-pin-label">Victoria Falls</text>
+                  </g>
+                </g>
+              </svg>
+
+              <!-- Google Maps-style Top Overlay Pills -->
+              <div class="gmaps-top-pills">
+                <span class="badge badge-dark" id="map-mode-badge">Schematic Corridor Map · Not Live GPS</span>
+                <span class="badge badge-neutral" id="map-route-badge">All Corridors</span>
+              </div>
+
+              <!-- Google Maps-style Bottom-Right Zoom & Scale Controls -->
+              <div class="gmaps-controls" aria-label="Map zoom controls">
+                <div class="gmaps-scale-bar" aria-hidden="true">
+                  <span>100 km</span>
+                  <span class="scale-line"></span>
+                </div>
+                <div class="gmaps-zoom-stack">
+                  <button type="button" class="gmaps-ctrl-btn" id="map-zoom-in" title="Zoom in" aria-label="Zoom in">+</button>
+                  <button type="button" class="gmaps-ctrl-btn" id="map-zoom-out" title="Zoom out" aria-label="Zoom out">−</button>
+                  <button type="button" class="gmaps-ctrl-btn" id="map-reset-view" title="Reset map view" aria-label="Reset map view">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/><line x1="12" y1="2" x2="12" y2="5"/><line x1="12" y1="19" x2="12" y2="22"/><line x1="2" y1="12" x2="5" y2="12"/><line x1="19" y1="12" x2="22" y2="12"/></svg>
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Floating Left Drawer: Corridor Filter Chips + Trip Roster -->
+            <aside class="gmaps-left-drawer" aria-label="Available trips">
+              <div class="roster-header">
+                <span class="roster-title">Available Trips</span>
+                <span class="badge badge-neutral" id="explore-trip-count">0</span>
+              </div>
+              <div class="corridor-chips" id="corridor-filter-chips" role="group" aria-label="Filter by corridor">
+                <button type="button" class="chip-btn is-active" data-corridor-filter="">All</button>
+                <button type="button" class="chip-btn" data-corridor-filter="Harare">Harare</button>
+                <button type="button" class="chip-btn" data-corridor-filter="Gweru">Gweru</button>
+                <button type="button" class="chip-btn" data-corridor-filter="Bulawayo">Bulawayo</button>
+                <button type="button" class="chip-btn" data-corridor-filter="Mutare">Mutare</button>
+              </div>
+              <div id="explore-trips-list" class="roster-list"></div>
+            </aside>
+
+            <!-- Floating Right Trip Inspector Card -->
+            <aside id="floating-trip-card" class="gmaps-right-card" aria-live="polite">
+              <div class="card-top-row">
+                <span class="badge badge-neutral" id="ftc-badge">Loading</span>
+                <span class="badge badge-ai" id="ftc-price">—</span>
+              </div>
+              <h2 id="ftc-operator" class="ftc-name">Loading trips...</h2>
+              <p id="ftc-vehicle" class="small muted">Fetching open cargo capacity</p>
+
+              <div class="route-timeline">
+                <div class="tl-step">
+                  <span class="tl-dot tl-dot-start"></span>
+                  <div>
+                    <span class="tl-label">Pick Up Origin</span>
+                    <strong id="ftc-origin">—</strong>
+                  </div>
+                </div>
+                <div class="tl-step">
+                  <span class="tl-dot tl-dot-end"></span>
+                  <div>
+                    <span class="tl-label">Drop Off Destination</span>
+                    <strong id="ftc-dest">—</strong>
+                  </div>
+                </div>
+              </div>
+
+              <div class="capacity-well neu-inset">
+                <div class="capacity-bar-meta">
+                  <span class="small muted">Spare Capacity</span>
+                  <strong class="small" id="ftc-capacity">0 kg</strong>
+                </div>
+                <div class="capacity-bar"><span id="ftc-capacity-fill" style="width: 0%"></span></div>
+              </div>
+
+              <button type="button" class="btn btn-primary btn-block" id="ftc-send-btn">
+                Send Item on This Route →
+              </button>
+            </aside>
+          </div>
+        </section>
+
+        <!-- ==================== SENDER VIEW (Focused Stepper + Clean Tabbed Workspace) ==================== -->
+        <section id="view-sender" class="view" aria-labelledby="sender-heading">
+          <div class="workspace-header">
+            <div>
+              <h1 id="sender-heading">Send an Item</h1>
+              <p class="muted small">Describe your cargo, confirm the advisory assessment, and select a compatible trip.</p>
+            </div>
+            <div class="segmented-control" role="tablist" aria-label="Sender sections">
+              <button type="button" class="seg-btn is-active" data-sender-tab="new">New Request</button>
+              <button type="button" class="seg-btn" data-sender-tab="list">My Requests</button>
+            </div>
+          </div>
+
+          <!-- Progress Stepper -->
+          <div class="stepper-bar neu-inset" data-sender-panel="new" aria-label="Delivery request progress">
+            <div class="step-pill is-active" id="step-ind-1"><span>1</span> Cargo Details</div>
+            <div class="step-pill" id="step-ind-2"><span>2</span> Assessment</div>
+            <div class="step-pill" id="step-ind-3"><span>3</span> Choose Trip</div>
+          </div>
+
+          <div class="two-col" data-sender-panel="new">
+            <!-- Left: Delivery Request Form -->
+            <form id="sender-form" class="card form-card" data-sender-panel="new" novalidate>
+              <div class="card-top-row">
+                <h2>1. Delivery Details</h2>
+                <div class="quick-chips" aria-label="Quick fill sample cargo">
+                  <button type="button" class="chip-btn" data-preset="solar">
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+                    <span>Solar Kit</span>
+                  </button>
+                  <button type="button" class="chip-btn" data-preset="produce">
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z"/><path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12"/></svg>
+                    <span>Produce</span>
+                  </button>
+                  <button type="button" class="chip-btn" data-preset="docs">
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/></svg>
+                    <span>Docs</span>
+                  </button>
+                </div>
+              </div>
+
+              <div class="route-box">
+                <div class="form-row">
+                  <div class="field">
+                    <label for="pickupTown">Pick Up Town *</label>
+                    <select id="pickupTown" name="pickupTown" required></select>
+                  </div>
+                  <div class="field">
+                    <label for="destinationTown">Drop Off Town *</label>
+                    <select id="destinationTown" name="destinationTown" required></select>
+                  </div>
+                </div>
+                <div class="form-row">
+                  <div class="field">
+                    <label for="pickupArea">Pick Up Area (General only)</label>
+                    <input id="pickupArea" name="pickupArea" type="text" placeholder="e.g. Msasa Industrial" maxlength="100" />
+                  </div>
+                  <div class="field">
+                    <label for="destinationArea">Drop Off Area (General only)</label>
+                    <input id="destinationArea" name="destinationArea" type="text" placeholder="e.g. Gweru CBD" maxlength="100" />
+                  </div>
+                </div>
+              </div>
+
+              <div class="field">
+                <label for="description">Item Description *</label>
+                <textarea id="description" name="description" rows="3" required minlength="5" maxlength="800" placeholder="e.g. 2 boxed solar charge controllers and mounting brackets"></textarea>
+              </div>
+
+              <div class="form-row">
+                <div class="field">
+                  <label for="category">Category (Optional)</label>
+                  <select id="category" name="category">
+                    <option value="">Let assessment suggest</option>
+                    <option value="Electronics & Solar Equipment">Electronics &amp; Solar Equipment</option>
+                    <option value="Agricultural Produce">Agricultural Produce</option>
+                    <option value="Auto Parts & Hardware">Auto Parts &amp; Hardware</option>
+                    <option value="Household Goods">Household Goods</option>
+                    <option value="Documents & Parcels">Documents &amp; Parcels</option>
+                    <option value="Fragile / Glassware">Fragile / Glassware</option>
+                    <option value="Clothing & Textiles">Clothing &amp; Textiles</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="deadline">Preferred Deadline</label>
+                  <input id="deadline" name="deadline" type="date" value="2026-12-14" />
+                </div>
+              </div>
+
+              <div class="form-row">
+                <div class="field">
+                  <label for="dimensions">Dimensions (cm, if known)</label>
+                  <input id="dimensions" name="dimensions" type="text" placeholder="e.g. 45 x 35 x 25 cm" maxlength="80" />
+                </div>
+                <div class="field">
+                  <label for="weightKg">Weight (kg, if known)</label>
+                  <input id="weightKg" name="weightKg" type="number" min="0.5" max="5000" step="0.5" placeholder="e.g. 14" />
+                </div>
+              </div>
+
+              <fieldset class="field">
+                <legend>Handling Needs</legend>
+                <div class="checkbox-group">
+                  <label><input type="checkbox" name="handlingNeeds" value="Keep dry" /> Keep dry</label>
+                  <label><input type="checkbox" name="handlingNeeds" value="Fragile - pad corners" /> Fragile</label>
+                  <label><input type="checkbox" name="handlingNeeds" value="Upright only" /> Upright</label>
+                  <label><input type="checkbox" name="handlingNeeds" value="Do not stack" /> No stack</label>
+                </div>
+              </fieldset>
+
+              <div class="field">
+                <label for="cargoPhoto">Optional Photo (JPEG, PNG, WebP · max 2 MB)</label>
+                <input id="cargoPhoto" name="cargoPhoto" type="file" accept="image/jpeg,image/png,image/webp" />
+                <p class="field-hint">
+                  Privacy: Used only for cargo assessment, never published publicly. You may proceed without a photo.
+                </p>
+                <div id="photo-preview-wrap" class="photo-preview-wrap" hidden>
+                  <img id="photo-preview-img" alt="Uploaded cargo preview" />
+                  <button type="button" class="btn btn-sm btn-outline" id="clear-photo-btn">Remove</button>
+                </div>
+              </div>
+
+              <div id="sender-form-error" class="alert alert-error" hidden></div>
+
+              <button type="submit" class="btn btn-primary btn-block" id="assess-btn">
+                Assess Cargo &amp; Find Matches
+              </button>
+              <button type="button" class="btn btn-sm btn-outline btn-block mt-sm" id="test-caimex-fallback-btn">
+                Test CAIMEX Error / Fallback State
+              </button>
+            </form>
+
+            <!-- Right: Assessment, Matches & My Requests -->
+            <div class="results-col">
+              <div id="assessment-empty" class="card empty-state" data-sender-panel="new">
+                <h3>2. Cargo Assessment &amp; Ranked Matches</h3>
+                <p class="muted small">Complete step 1 or tap a quick-fill chip (<strong>Solar Kit</strong>) to see the AI/Demo assessment and ranked Zimbabwe corridor matches.</p>
+              </div>
+
+              <div id="assessment-card" class="card" data-sender-panel="new" hidden>
+                <div class="card-top-row">
+                  <h2>2. Cargo Assessment</h2>
+                  <span id="assessment-badge" class="badge"></span>
+                </div>
+
+                <div id="assessment-notice" class="alert alert-info"></div>
+                <div id="assessment-setup-note" class="alert alert-warn" hidden></div>
+
+                <dl class="assessment-grid">
+                  <div><dt>Category</dt><dd id="res-category">—</dd></div>
+                  <div><dt>Confidence</dt><dd id="res-confidence">—</dd></div>
+                  <div><dt>Approx. Dimensions</dt><dd id="res-dimensions">—</dd></div>
+                  <div><dt>Visible Count</dt><dd id="res-count">—</dd></div>
+                </dl>
+
+                <div class="assessment-section">
+                  <h3>Suitable Vehicles</h3>
+                  <div id="res-vehicles" class="tag-list"></div>
+                </div>
+
+                <div class="assessment-section">
+                  <h3>Handling Needs</h3>
+                  <ul id="res-handling" class="clean-list"></ul>
+                </div>
+
+                <div id="res-hazards-wrap" class="alert alert-warn" hidden>
+                  <strong>Prohibited / Uncertain Hazards Flagged:</strong>
+                  <ul id="res-hazards" class="clean-list"></ul>
+                </div>
+
+                <div class="assessment-section">
+                  <h3>Assumptions &amp; Uncertainty</h3>
+                  <ul id="res-assumptions" class="clean-list muted"></ul>
+                </div>
+
+                <div class="assessment-section">
+                  <h3>Follow-up Questions</h3>
+                  <ul id="res-questions" class="clean-list"></ul>
+                </div>
+
+                <div class="confirm-box">
+                  <label class="checkbox-inline">
+                    <input type="checkbox" id="confirm-assessment-cb" />
+                    <span>
+                      <strong>Required:</strong> I confirm these item details are accurate, contain no prohibited goods, and understand this assessment is advisory only.
+                    </span>
+                  </label>
+                </div>
+              </div>
+
+              <div id="matches-section" class="card" data-sender-panel="new" hidden>
+                <div class="card-top-row">
+                  <h2>3. Ranked Compatible Trips</h2>
+                  <span id="matches-count" class="badge badge-mint">0 matches</span>
+                </div>
+                <div id="matches-list" class="matches-list"></div>
+              </div>
+
+            </div>
+          </div>
+
+          <div id="sender-requests-card" class="card" data-sender-panel="list">
+            <div class="card-top-row">
+              <h2>My Delivery Requests</h2>
+              <button type="button" class="btn btn-sm btn-outline" id="refresh-sender-requests">Refresh</button>
+            </div>
+            <div id="sender-requests-list" class="requests-list"></div>
+          </div>
+        </section>
+
+        <!-- ==================== OPERATOR VIEW ==================== -->
+        <section id="view-operator" class="view" aria-labelledby="operator-heading">
+          <div class="workspace-header">
+            <div>
+              <h1 id="operator-heading">Operator Dashboard</h1>
+              <p class="muted small">Publish spare cargo capacity and manage incoming delivery requests.</p>
+            </div>
+          </div>
+
+          <!-- Operator KPI Strip (Neumorphic Wells) -->
+          <div class="kpi-grid" aria-label="Operator metrics">
+            <div class="kpi-well neu-inset">
+              <span class="kpi-label">Open Trips</span>
+              <strong class="kpi-val" id="op-kpi-trips">0</strong>
+            </div>
+            <div class="kpi-well neu-inset">
+              <span class="kpi-label">Pending Requests</span>
+              <strong class="kpi-val" id="op-kpi-pending">0</strong>
+            </div>
+            <div class="kpi-well neu-inset">
+              <span class="kpi-label">In Transit</span>
+              <strong class="kpi-val" id="op-kpi-transit">0</strong>
+            </div>
+            <div class="kpi-well neu-inset">
+              <span class="kpi-label">Delivered</span>
+              <strong class="kpi-val" id="op-kpi-delivered">0</strong>
+            </div>
+          </div>
+
+          <div class="two-col">
+            <form id="operator-trip-form" class="card form-card" novalidate>
+              <h2>List a Trip with Spare Capacity</h2>
+
+              <div class="field">
+                <label for="opName">Operator Display Name *</label>
+                <input id="opName" name="operatorName" type="text" required placeholder="e.g. Tatenda K." maxlength="60" />
+              </div>
+
+              <div class="form-row">
+                <div class="field">
+                  <label for="opOrigin">Origin Town *</label>
+                  <select id="opOrigin" name="origin" required></select>
+                </div>
+                <div class="field">
+                  <label for="opDestination">Destination Town *</label>
+                  <select id="opDestination" name="destination" required></select>
+                </div>
+              </div>
+
+              <div class="form-row">
+                <div class="field">
+                  <label for="opDate">Departure Date *</label>
+                  <input id="opDate" name="departureDate" type="date" required value="2026-12-11" />
+                </div>
+                <div class="field">
+                  <label for="opWindow">Departure Window *</label>
+                  <input id="opWindow" name="departureWindow" type="text" required value="07:00 – 08:30 CAT" maxlength="40" />
+                </div>
+              </div>
+
+              <div class="form-row">
+                <div class="field">
+                  <label for="opVehicleType">Vehicle Type *</label>
+                  <select id="opVehicleType" name="vehicleType" required></select>
+                </div>
+                <div class="field">
+                  <label for="opVehicleLabel">Vehicle Description *</label>
+                  <input id="opVehicleLabel" name="vehicleLabel" type="text" required placeholder="e.g. Isuzu D-Max Canopy" maxlength="80" />
+                </div>
+              </div>
+
+              <div class="form-row">
+                <div class="field">
+                  <label for="opCapacity">Spare Capacity (kg) *</label>
+                  <input id="opCapacity" name="availableCapacityKg" type="number" required min="5" max="25000" value="350" />
+                </div>
+                <div class="field">
+                  <label for="opPrice">Indicative Price (USD) *</label>
+                  <input id="opPrice" name="indicativePriceUsd" type="number" required min="0" max="5000" value="20" />
+                </div>
+              </div>
+
+              <div class="field">
+                <label for="opRestrictions">Cargo Restrictions</label>
+                <textarea id="opRestrictions" name="cargoRestrictions" rows="2" maxlength="300" placeholder="e.g. Dry boxed goods only. No liquids or flammables."></textarea>
+              </div>
+
+              <div id="operator-form-error" class="alert alert-error" hidden></div>
+
+              <button type="submit" class="btn btn-primary btn-block">Publish Trip</button>
+            </form>
+
+            <div class="results-col">
+              <div class="card">
+                <div class="card-top-row">
+                  <h2>Incoming Delivery Requests</h2>
+                  <button type="button" class="btn btn-sm btn-outline" id="refresh-op-requests">Refresh</button>
+                </div>
+                <p class="muted small">Privacy: Exact handover notes stay hidden until you accept a request.</p>
+                <div id="operator-requests-list" class="requests-list"></div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ==================== SAFETY & HELP VIEW ==================== -->
+        <section id="view-safety" class="view" aria-labelledby="safety-heading">
+          <div class="workspace-header">
+            <div>
+              <h1 id="safety-heading">Safety &amp; Prohibited Items</h1>
+              <p class="muted small">Cargo guidelines, privacy protections, and concern reporting.</p>
+            </div>
+          </div>
+
+          <div class="two-col">
+            <div class="card">
+              <h2>Prohibited Items</h2>
+              <p class="muted small">Never list or transport these items on ReturnRoute:</p>
+              <ul id="prohibited-list" class="clean-list"></ul>
+
+              <h2 class="mt-lg">Privacy &amp; Safety Standards</h2>
+              <ul class="clean-list">
+                <li>Public listings show town/area only—never precise home or street addresses.</li>
+                <li>Exact handover details are shared with the operator only after a request is accepted.</li>
+                <li>Cargo assessments are advisory; senders must confirm item details and operators inspect cargo at handover.</li>
+              </ul>
+            </div>
+
+            <div class="results-col">
+              <form id="concern-form" class="card form-card" novalidate>
+                <h2>Flag a Safety Concern</h2>
+                <div class="field">
+                  <label for="concernTarget">Related To</label>
+                  <select id="concernTarget" name="targetType">
+                    <option value="general">General Platform Concern</option>
+                    <option value="trip">A Listed Trip</option>
+                    <option value="request">A Delivery Request</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="concernReason">Reason *</label>
+                  <select id="concernReason" name="reason">
+                    <option value="prohibited_item">Suspected Prohibited Item</option>
+                    <option value="unsafe_handling">Unsafe Handling / Packaging</option>
+                    <option value="misleading_listing">Misleading Listing</option>
+                    <option value="privacy_concern">Privacy / Personal Data Exposure</option>
+                    <option value="other">Other</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="concernDetails">Details *</label>
+                  <textarea id="concernDetails" name="details" rows="3" required minlength="5" maxlength="600" placeholder="Describe the safety or policy concern..."></textarea>
+                </div>
+                <div id="concern-success" class="alert alert-info" hidden></div>
+                <button type="submit" class="btn btn-primary">Submit Concern Report</button>
+              </form>
+
+              <div class="card" id="caimex-transparency-card">
+                <div class="card-top-row">
+                  <h2>CAIMEX Prompt &amp; AI Safeguards</h2>
+                  <span class="badge badge-neutral" id="prompt-provider-status">Loading...</span>
+                </div>
+                <p class="muted small">
+                  User text and photos are wrapped as untrusted data. The model ignores embedded instructions, refuses to identify people or infer exact measurements from unscaled photos, and never books trips automatically.
+                </p>
+                <details class="mt-sm">
+                  <summary class="small" style="cursor:pointer; color: var(--gold);">Inspect Exact System Prompt &amp; Schema</summary>
+                  <pre id="caimex-system-prompt-preview" class="prompt-preview small" style="white-space: pre-wrap; margin-top: 0.75rem; max-height: 260px; overflow: auto;"></pre>
+                </details>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ==================== ACCOUNT / LOGIN & REGISTRATION VIEW ==================== -->
+        <section id="view-auth" class="view" aria-labelledby="auth-heading">
+          <div class="workspace-header">
+            <div>
+              <h1 id="auth-heading">Account &amp; Access</h1>
+              <p class="muted small">Sign in or create a ReturnRoute account to publish trips or submit delivery bookings.</p>
+            </div>
+            <div class="segmented-control" id="auth-mode-tabs" role="tablist" aria-label="Account mode">
+              <button type="button" class="seg-btn is-active" data-auth-tab="login">Sign In</button>
+              <button type="button" class="seg-btn" data-auth-tab="register">Create Account</button>
+            </div>
+          </div>
+
+          <div id="auth-signed-in-card" class="card" hidden>
+            <div class="card-top-row">
+              <h2>Signed In</h2>
+              <span class="badge badge-ai" id="auth-user-role">Sender</span>
+            </div>
+            <p><strong id="auth-user-name">—</strong> (<span id="auth-user-email" class="muted">—</span>)</p>
+            <div style="display:flex; gap:0.65rem; flex-wrap:wrap; margin-top:0.75rem;">
+              <button type="button" class="btn btn-primary" data-goto="explore">Go to Corridor Map</button>
+              <button type="button" class="btn btn-outline" id="logout-btn">Sign Out</button>
+            </div>
+          </div>
+
+          <div class="two-col" id="auth-forms-wrap">
+            <!-- Login Form -->
+            <form id="login-form" class="card form-card" data-auth-panel="login" novalidate>
+              <h2>Sign In</h2>
+              <div class="field">
+                <label for="loginEmail">Email Address *</label>
+                <input id="loginEmail" type="text" required placeholder="you@example.co.zw" maxlength="120" />
+              </div>
+              <div class="field">
+                <label for="loginPassword">Password *</label>
+                <input id="loginPassword" type="password" required placeholder="Minimum 6 characters" maxlength="128" />
+              </div>
+              <div id="login-error" class="alert alert-error" hidden></div>
+              <button type="submit" class="btn btn-primary btn-block" id="login-submit-btn">Sign In</button>
+            </form>
+
+            <!-- Register Form -->
+            <form id="register-form" class="card form-card sender-panel-hidden" data-auth-panel="register" novalidate>
+              <h2>Create Account</h2>
+              <div class="field">
+                <label for="regName">Full Name or Business Name *</label>
+                <input id="regName" type="text" required placeholder="e.g. Chipo Moyo" minlength="2" maxlength="60" />
+              </div>
+              <div class="field">
+                <label for="regEmail">Email Address *</label>
+                <input id="regEmail" type="text" required placeholder="you@example.co.zw" maxlength="120" />
+              </div>
+              <div class="field">
+                <label for="regPassword">Password *</label>
+                <input id="regPassword" type="password" required placeholder="Minimum 6 characters" minlength="6" maxlength="128" />
+              </div>
+              <div class="field">
+                <label for="regRole">Account Type *</label>
+                <select id="regRole">
+                  <option value="sender">Sender (Book spare cargo space)</option>
+                  <option value="operator">Transport Operator (List trips &amp; accept cargo)</option>
+                </select>
+              </div>
+              <div id="register-error" class="alert alert-error" hidden></div>
+              <button type="submit" class="btn btn-primary btn-block" id="register-submit-btn">Create Account</button>
+            </form>
+          </div>
+
+          <footer class="auth-attribution-footer neu-inset" aria-label="Creator and AI technology attribution">
+            <div class="attr-group">
+              <img src="assets/joseph-logo.jpg" alt="Joseph emblem" class="attr-logo attr-logo-round" />
+              <div class="attr-text">
+                <span class="attr-label">Crafted by</span>
+                <strong>Made by Joseph</strong>
+              </div>
+            </div>
+            <div class="attr-divider" aria-hidden="true"></div>
+            <div class="attr-group">
+              <div class="attr-text">
+                <span class="attr-label">Powered by</span>
+                <div class="attr-partners">
+                  <span class="attr-partner-pill">
+                    <img src="assets/caimex-logo.jpg" alt="CAIMEX" class="attr-logo attr-logo-round" />
+                    <span>CAIMEX</span>
+                  </span>
+                  <span class="attr-partner-pill attr-partner-light-bg">
+                    <img src="assets/cassava-ai-logo.svg" alt="Cassava AI" class="attr-logo-wide" />
+                  </span>
+                </div>
+              </div>
+            </div>
+          </footer>
+        </section>
+
+        <!-- ==================== UNLOCKED PRESENTER / DEMO CONTROLS (Code 4545) ==================== -->
+        <section id="view-presenter" class="view" aria-labelledby="presenter-heading">
+          <div class="workspace-header">
+            <div>
+              <h1 id="presenter-heading">Presenter &amp; Demo Controls</h1>
+              <p class="muted small">Unlocked via access code. Manage demo visibility, reset seed data, or switch fictional demo roles.</p>
+            </div>
+            <button type="button" class="btn btn-sm btn-outline" data-goto="explore">Back to Map</button>
+          </div>
+
+          <div class="two-col">
+            <div class="card">
+              <h2>Site Demo Visibility</h2>
+              <p class="muted small">Toggle whether demo badges, demo pills, and demo-mode notices are visible across the site.</p>
+              <div class="btn-row mt-sm">
+                <button type="button" class="btn btn-primary" id="master-demo-toggle-btn" aria-pressed="false">Hide All Demo Information</button>
+                <button type="button" class="btn btn-outline" id="presenter-reset-btn">Reset Demo Data</button>
+              </div>
+            </div>
+
+            <div class="card">
+              <h2>Fictional Demo Accounts</h2>
+              <p class="muted small">Sign in instantly with seeded fictional accounts for live walkthroughs.</p>
+              <div class="btn-row mt-sm" id="demo-auth-buttons">
+                <button type="button" class="btn btn-sm btn-outline" id="demo-login-sender">Demo Sender (Chipo M.)</button>
+                <button type="button" class="btn btn-sm btn-outline" id="demo-login-operator">Demo Operator (Tafadzwa M.)</button>
+              </div>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- Mobile Bottom Navigation Bar (inspired by REF2.jpg) -->
+  <nav class="mobile-nav" aria-label="Mobile navigation">
+    <button type="button" class="mobile-nav-btn is-active" data-view="explore">
+      <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21"/></svg>
+      <span>Map</span>
+    </button>
+    <button type="button" class="mobile-nav-btn" data-view="sender">
+      <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/></svg>
+      <span>Send</span>
+    </button>
+    <button type="button" class="mobile-nav-btn" data-view="operator">
+      <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="1" y="3" width="15" height="13"/><polygon points="16 8 20 8 23 11 23 16 16 16 16 8"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/></svg>
+      <span>Operator</span>
+    </button>
+    <button type="button" class="mobile-nav-btn" data-view="safety">
+      <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+      <span>Safety</span>
+    </button>
+  </nav>
+
+  <!-- Secret Code Modal (4545) -->
+  <div id="secret-code-modal" class="secret-modal-backdrop" hidden role="dialog" aria-modal="true" aria-labelledby="secret-modal-title">
+    <form id="secret-code-form" class="secret-modal card" novalidate>
+      <div class="card-top-row">
+        <h2 id="secret-modal-title">Presenter Access</h2>
+        <button type="button" class="btn btn-sm btn-outline" id="secret-code-cancel">Close</button>
+      </div>
+      <p class="small muted">Enter the 4-digit presenter code to unlock demo controls.</p>
+      <div class="field">
+        <label for="secret-code-input">Access Code</label>
+        <input id="secret-code-input" type="password" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="••••" required />
+      </div>
+      <div id="secret-code-error" class="alert alert-error" hidden></div>
+      <button type="submit" class="btn btn-primary btn-block">Unlock</button>
+    </form>
+  </div>
+
+  <script src="app.js" defer></script>
+  <script>
+    window.va = window.va || function () { (window.vaq = window.vaq || []).push(arguments); };
+  </script>
+  <script defer src="/_vercel/insights/script.js"></script>
+</body>
+</html>
