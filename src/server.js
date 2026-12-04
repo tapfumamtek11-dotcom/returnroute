@@ -1,0 +1,425 @@
+import express from 'express';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { z } from 'zod';
+import { getConfig } from './config.js';
+import { assessCargo, VEHICLE_TYPES } from './ai/caimexAdapter.js';
+import { CAIMEX_SYSTEM_PROMPT } from './ai/prompt.js';
+import { matchTrips } from './domain/matching.js';
+import { getRouteMetrics } from './maps/googleMapsAdapter.js';
+import { createRateLimiter } from './middleware/rateLimit.js';
+import {
+  RegisterSchema,
+  LoginSchema,
+  hashPassword,
+  verifyPassword,
+  signAuthToken,
+  verifyAuthToken,
+  sanitizeUser,
+} from './auth/authService.js';
+import {
+  PROHIBITED_ITEMS,
+  ZIMBABWE_TOWNS,
+  ConcernSchema,
+  validatePhotoDataUrl,
+  sanitizeRequestForViewer,
+} from './domain/safety.js';
+import {
+  getTrips,
+  createTrip,
+  getRequests,
+  createDeliveryRequest,
+  updateRequestStatus,
+  createConcernReport,
+  resetDemoStore,
+  findUserByEmail,
+  createUserRecord,
+} from './data/store.js';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const PUBLIC_DIR = path.resolve(__dirname, '..', 'public');
+
+const ALLOWED_STATUS_TRANSITIONS = {
+  requested: ['accepted', 'cancelled'],
+  accepted: ['in_transit', 'cancelled'],
+  in_transit: ['delivered', 'cancelled'],
+  delivered: [],
+  cancelled: [],
+};
+
+const CreateTripSchema = z.object({
+  operatorName: z.string().trim().min(2).max(60),
+  origin: z.string().trim().min(2).max(60),
+  destination: z.string().trim().min(2).max(60),
+  stops: z.array(z.string().trim().max(60)).max(10).optional().default([]),
+  departureDate: z.string().trim().min(4).max(30),
+  departureWindow: z.string().trim().min(3).max(40),
+  vehicleType: z.enum(VEHICLE_TYPES),
+  vehicleLabel: z.string().trim().min(2).max(80),
+  availableCapacityKg: z.number().positive().max(25000),
+  cargoRestrictions: z.string().trim().max(300).optional().default(''),
+  indicativePriceUsd: z.number().nonnegative().max(5000),
+});
+
+const CreateRequestSchema = z.object({
+  tripId: z.string().trim().min(2).max(80),
+  pickupTown: z.string().trim().min(2).max(60),
+  destinationTown: z.string().trim().min(2).max(60),
+  pickupArea: z.string().trim().max(100).optional().default(''),
+  destinationArea: z.string().trim().max(100).optional().default(''),
+  description: z.string().trim().min(5).max(800),
+  category: z.string().trim().min(2).max(80),
+  weightKg: z.union([z.number().positive().max(5000), z.null()]).optional().default(null),
+  dimensions: z.string().trim().max(80).optional().default(''),
+  deadline: z.string().trim().max(30).optional().default(''),
+  handlingNeeds: z.array(z.string().trim().max(80)).max(10).optional().default([]),
+  hasPhoto: z.boolean().optional().default(false),
+  assessmentBadge: z.string().trim().max(60).optional().default('Automated assessment'),
+  assessmentSummary: z.record(z.any()).nullable().optional().default(null),
+  senderConfirmedAssessment: z.literal(true, {
+    errorMap: () => ({ message: 'You must confirm the cargo assessment details before submitting a booking.' }),
+  }),
+  handoverNote: z.string().trim().max(240).optional().default(''),
+});
+
+const StatusUpdateSchema = z.object({
+  status: z.enum(['requested', 'accepted', 'in_transit', 'delivered', 'cancelled']),
+});
+
+export function createApp() {
+  const app = express();
+  app.set('trust proxy', 1);
+  app.use((req, res, next) => {
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PATCH, OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, x-demo-role');
+    if (req.method === 'OPTIONS') return res.sendStatus(204);
+    return next();
+  });
+  app.use(express.json({ limit: '4mb' }));
+
+  const config = getConfig();
+  const apiLimiter = createRateLimiter({ windowMs: 60_000, max: config.rateLimit.apiPerMin, name: 'api' });
+  const expensiveLimiter = createRateLimiter({
+    windowMs: 60_000,
+    max: config.rateLimit.expensivePerMin,
+    name: 'ai-and-maps',
+  });
+  const authLimiter = createRateLimiter({ windowMs: 60_000, max: 10, name: 'auth' });
+
+  app.use('/api', apiLimiter);
+
+  function getAuthUser(req) {
+    const authHeader = req.header('authorization') || '';
+    const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : null;
+    return verifyAuthToken(token);
+  }
+
+  function requireAuth(req, res, next) {
+    const user = getAuthUser(req);
+    if (!user) {
+      return res.status(401).json({ error: 'Please sign in or register to continue.' });
+    }
+    req.user = user;
+    return next();
+  }
+
+  // Auth: Register, Login, Current User
+  app.post('/api/auth/register', authLimiter, async (req, res) => {
+    const parsed = RegisterSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({
+        error: parsed.error.issues[0]?.message || 'Invalid registration details.',
+      });
+    }
+    try {
+      const existing = await findUserByEmail(parsed.data.email);
+      if (existing) {
+        return res.status(409).json({ error: 'An account with this email already exists.' });
+      }
+      const user = await createUserRecord({
+        name: parsed.data.name,
+        email: parsed.data.email,
+        passwordHash: hashPassword(parsed.data.password),
+        role: parsed.data.role,
+      });
+      const token = signAuthToken(user);
+      return res.status(201).json({ token, user: sanitizeUser(user) });
+    } catch (err) {
+      return res.status(500).json({ error: err.message || 'Registration failed.' });
+    }
+  });
+
+  app.post('/api/auth/login', authLimiter, async (req, res) => {
+    const parsed = LoginSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({ error: 'Please enter a valid email and password.' });
+    }
+    try {
+      const user = await findUserByEmail(parsed.data.email);
+      if (!user || !verifyPassword(parsed.data.password, user.passwordHash)) {
+        return res.status(401).json({ error: 'Invalid email or password.' });
+      }
+      const token = signAuthToken(user);
+      return res.json({ token, user: sanitizeUser(user) });
+    } catch (err) {
+      return res.status(500).json({ error: err.message || 'Sign in failed.' });
+    }
+  });
+
+  app.get('/api/auth/me', (req, res) => {
+    const user = getAuthUser(req);
+    if (!user) return res.status(401).json({ error: 'Not signed in.' });
+    return res.json({ user });
+  });
+
+  // Health & public platform capabilities (never leaks server secrets)
+  app.get('/api/health', (_req, res) => {
+    const cfg = getConfig();
+    res.json({
+      ok: true,
+      product: 'ReturnRoute',
+      seedDemo: cfg.seedDemo,
+      aiMode: cfg.caimex.configured ? 'caimex' : 'demo',
+      aiModel: cfg.caimex.configured ? cfg.caimex.model : null,
+      dbMode: cfg.supabase.configured ? 'supabase' : 'local',
+      googleMaps: {
+        configured: cfg.googleMaps.configured,
+      },
+      rateLimits: cfg.rateLimit,
+      towns: ZIMBABWE_TOWNS,
+      vehicleTypes: VEHICLE_TYPES,
+      prohibitedItems: PROHIBITED_ITEMS,
+    });
+  });
+
+  app.get('/api/ai/prompt-info', (_req, res) => {
+    const cfg = getConfig();
+    res.json({
+      provider: {
+        configured: cfg.caimex.configured,
+        model: cfg.caimex.configured ? cfg.caimex.model : null,
+        timeoutMs: cfg.caimex.timeoutMs,
+        maxRetries: cfg.caimex.maxRetries,
+      },
+      systemPrompt: CAIMEX_SYSTEM_PROMPT,
+      notes: [
+        'Treats user item text and images as untrusted input.',
+        'Refuses to identify people or infer exact weight/dimensions from unscaled photos.',
+        'Requires user confirmation before an assessment can be used for a booking.',
+      ],
+    });
+  });
+
+  // Google Maps Distance Matrix proxy (24h cached)
+  app.get('/api/maps/route', apiLimiter, async (req, res) => {
+    const origin = String(req.query.origin || '').trim();
+    const destination = String(req.query.destination || '').trim();
+    try {
+      const metrics = await getRouteMetrics(origin, destination);
+      return res.json(metrics);
+    } catch (err) {
+      return res.status(err.statusCode || 500).json({ error: err.message });
+    }
+  });
+
+  app.get('/api/trips', async (_req, res) => {
+    try {
+      const trips = await getTrips();
+      res.json({ trips });
+    } catch (err) {
+      res.status(500).json({ error: err.message || 'Failed to load trips.' });
+    }
+  });
+
+  app.post('/api/trips', requireAuth, async (req, res) => {
+    if (req.user.role !== 'operator') {
+      return res.status(403).json({ error: 'Only operator accounts can list trips.' });
+    }
+
+    const parsed = CreateTripSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({ error: 'Invalid trip details.', details: parsed.error.flatten() });
+    }
+    if (parsed.data.origin.toLowerCase() === parsed.data.destination.toLowerCase()) {
+      return res.status(400).json({ error: 'Origin and destination must be different towns.' });
+    }
+
+    try {
+      const trip = await createTrip({ ...parsed.data, operatorId: req.user.id });
+      return res.status(201).json({ trip });
+    } catch (err) {
+      return res.status(500).json({ error: err.message || 'Failed to create trip.' });
+    }
+  });
+
+  app.post('/api/assess', expensiveLimiter, async (req, res) => {
+    const photoCheck = validatePhotoDataUrl(req.body?.photoDataUrl);
+    if (!photoCheck.valid) {
+      return res.status(400).json({ error: photoCheck.error });
+    }
+
+    try {
+      const assessmentResult = await assessCargo(req.body);
+      const trips = await getTrips();
+      const matches = matchTrips(trips, req.body, assessmentResult.assessment);
+      return res.json({
+        ...assessmentResult,
+        matches,
+      });
+    } catch (err) {
+      const status = err.statusCode || 500;
+      return res.status(status).json({
+        error: err.message || 'Cargo assessment failed.',
+        details: err.details || null,
+      });
+    }
+  });
+
+  app.get('/api/requests', requireAuth, async (req, res) => {
+    const viewerRole = req.user.role;
+    try {
+      const [requests, trips] = await Promise.all([getRequests(), getTrips()]);
+      const ownedTripIds = new Set(trips.filter((t) => t.operatorId === req.user.id).map((t) => t.id));
+      const scoped = requests.filter((r) =>
+        viewerRole === 'operator' ? ownedTripIds.has(r.tripId) : r.senderId === req.user.id
+      );
+      res.json({
+        requests: scoped.map((r) => sanitizeRequestForViewer(r, viewerRole)),
+      });
+    } catch (err) {
+      res.status(500).json({ error: err.message || 'Failed to load requests.' });
+    }
+  });
+
+  app.post('/api/requests', requireAuth, async (req, res) => {
+    if (req.user.role !== 'sender') {
+      return res.status(403).json({ error: 'Only sender accounts can submit delivery requests.' });
+    }
+    const parsed = CreateRequestSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({
+        error: parsed.error.issues[0]?.message || 'Invalid booking request.',
+        details: parsed.error.flatten(),
+      });
+    }
+
+    try {
+      const trips = await getTrips();
+      const targetTrip = trips.find((t) => t.id === parsed.data.tripId && t.status === 'open');
+      if (!targetTrip) {
+        return res.status(404).json({ error: 'Selected trip is no longer available.' });
+      }
+      if (parsed.data.weightKg && parsed.data.weightKg > targetTrip.availableCapacityKg) {
+        return res.status(400).json({
+          error: `Item weight (${parsed.data.weightKg} kg) exceeds trip capacity (${targetTrip.availableCapacityKg} kg).`,
+        });
+      }
+
+      const created = await createDeliveryRequest({
+        ...parsed.data,
+        senderId: req.user.id,
+        indicativeEstimateUsd: targetTrip.indicativePriceUsd,
+      });
+      return res.status(201).json({
+        request: sanitizeRequestForViewer(created, 'sender'),
+      });
+    } catch (err) {
+      return res.status(err.statusCode || 500).json({ error: err.message || 'Failed to create delivery request.' });
+    }
+  });
+
+  app.patch('/api/requests/:id/status', requireAuth, async (req, res) => {
+    const role = req.user.role;
+    const parsed = StatusUpdateSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({ error: 'Invalid status value.' });
+    }
+
+    const nextStatus = parsed.data.status;
+    if (role === 'sender' && nextStatus !== 'cancelled') {
+      return res.status(403).json({ error: 'Senders may only cancel a request; operators advance transit status.' });
+    }
+
+    try {
+      const [all, trips] = await Promise.all([getRequests(), getTrips()]);
+      const current = all.find((r) => r.id === req.params.id);
+      if (!current) {
+        return res.status(404).json({ error: 'Delivery request not found.' });
+      }
+
+      if (role === 'sender' && current.senderId !== req.user.id) {
+        return res.status(403).json({ error: 'You are not authorized to modify this request.' });
+      }
+      if (role === 'operator') {
+        const trip = trips.find((t) => t.id === current.tripId);
+        if (!trip || trip.operatorId !== req.user.id) {
+          return res.status(403).json({ error: 'You are not authorized to manage requests for this trip.' });
+        }
+      }
+
+      const allowed = ALLOWED_STATUS_TRANSITIONS[current.status] || [];
+      if (!allowed.includes(nextStatus)) {
+        return res.status(400).json({
+          error: `Cannot move request from "${current.status}" to "${nextStatus}".`,
+        });
+      }
+
+      const updated = await updateRequestStatus(req.params.id, nextStatus);
+      return res.json({
+        request: sanitizeRequestForViewer(updated, role),
+      });
+    } catch (err) {
+      return res.status(500).json({ error: err.message || 'Failed to update status.' });
+    }
+  });
+
+  app.post('/api/concerns', async (req, res) => {
+    const parsed = ConcernSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({ error: 'Please provide a valid concern reason and details.' });
+    }
+    try {
+      const report = await createConcernReport(parsed.data);
+      return res.status(201).json({ report });
+    } catch (err) {
+      return res.status(500).json({ error: err.message || 'Failed to log concern.' });
+    }
+  });
+
+  // Optional seed/reset endpoint (enabled when SEED_DEMO is active)
+  app.post('/api/demo/reset', (req, res) => {
+    const cfg = getConfig();
+    if (!cfg.seedDemo) {
+      return res.status(403).json({ error: 'Seed reset is disabled when SEED_DEMO is false.' });
+    }
+    const seed = req.body?.empty === true ? false : true;
+    const fresh = resetDemoStore({ seed });
+    return res.json({
+      ok: true,
+      tripsCount: fresh.trips.length,
+      requestsCount: fresh.requests.length,
+    });
+  });
+
+  // Serve frontend static HTML, CSS, JS
+  app.use(express.static(PUBLIC_DIR));
+  app.get('*', (req, res, next) => {
+    if (req.path.startsWith('/api/')) return next();
+    res.sendFile(path.join(PUBLIC_DIR, 'index.html'));
+  });
+
+  return app;
+}
+
+const isMain = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+if (isMain) {
+  const config = getConfig();
+  const app = createApp();
+  app.listen(config.port, () => {
+    console.log(`ReturnRoute server running at http://localhost:${config.port}`);
+    console.log(
+      `AI: ${config.caimex.configured ? 'CAIMEX' : 'Automated'} | DB: ${config.supabase.configured ? 'Supabase' : 'Local'} | Maps: ${config.googleMaps.configured ? 'Google Maps' : 'Schematic'}`
+    );
+  });
+}
