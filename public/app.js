@@ -1008,26 +1008,60 @@ $$('[data-preset]').forEach((btn) => {
   });
 });
 
-// Photo upload handling
-$('#cargoPhoto').addEventListener('change', (e) => {
+// Photo upload handling (client-side resize/compress to prevent serverless timeouts)
+function compressPhotoFile(file, maxEdge = 768, quality = 0.78) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('Failed to read image file.'));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => resolve(reader.result);
+      img.onload = () => {
+        try {
+          const w = img.naturalWidth || img.width;
+          const h = img.naturalHeight || img.height;
+          if (!w || !h) return resolve(reader.result);
+          const scale = Math.min(1, maxEdge / Math.max(w, h));
+          const targetW = Math.max(1, Math.round(w * scale));
+          const targetH = Math.max(1, Math.round(h * scale));
+          const canvas = document.createElement('canvas');
+          canvas.width = targetW;
+          canvas.height = targetH;
+          const ctx = canvas.getContext('2d');
+          if (!ctx) return resolve(reader.result);
+          ctx.drawImage(img, 0, 0, targetW, targetH);
+          const compressed = canvas.toDataURL('image/jpeg', quality);
+          resolve(compressed && compressed.length < String(reader.result).length ? compressed : reader.result);
+        } catch {
+          resolve(reader.result);
+        }
+      };
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+$('#cargoPhoto').addEventListener('change', async (e) => {
   const file = e.target.files?.[0];
   if (!file) {
     state.photoDataUrl = null;
     $('#photo-preview-wrap').hidden = true;
     return;
   }
-  if (file.size > 2 * 1024 * 1024) {
-    showToast('Photo exceeds 2 MB limit. Please choose a smaller image.');
+  if (file.size > 5 * 1024 * 1024) {
+    showToast('Photo exceeds 5 MB limit. Please choose a smaller image.');
     e.target.value = '';
     return;
   }
-  const reader = new FileReader();
-  reader.onload = () => {
-    state.photoDataUrl = reader.result;
-    $('#photo-preview-img').src = reader.result;
+  try {
+    const dataUrl = await compressPhotoFile(file);
+    state.photoDataUrl = dataUrl;
+    $('#photo-preview-img').src = dataUrl;
     $('#photo-preview-wrap').hidden = false;
-  };
-  reader.readAsDataURL(file);
+  } catch {
+    showToast('Could not read the selected image.');
+  }
 });
 
 $('#clear-photo-btn').addEventListener('click', () => {
