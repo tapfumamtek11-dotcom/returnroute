@@ -66,18 +66,27 @@ const API_BASE = window.location.protocol === 'file:' ? 'http://localhost:3000' 
 
 async function apiFetch(url, options = {}) {
   const authHeaders = state.token ? { Authorization: `Bearer ${state.token}` } : {};
+  const timeoutMs = Number(options.timeoutMs || 12000);
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
   let res;
   try {
     res = await fetch(`${API_BASE}${url}`, {
       ...options,
+      signal: controller.signal,
       headers: {
         'Content-Type': 'application/json',
         ...authHeaders,
         ...(options.headers || {}),
       },
     });
-  } catch {
+  } catch (err) {
+    if (err?.name === 'AbortError') {
+      throw new Error('Request timed out. Please check your connection and try again.');
+    }
     throw new Error('Cannot reach ReturnRoute server. Ensure the server is running (npm start) or check your connection.');
+  } finally {
+    clearTimeout(timer);
   }
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
@@ -175,8 +184,6 @@ async function initApp() {
       applyDemoAuthVisibility(localStorage.getItem('returnroute-hide-demo') === 'true');
     }
 
-    loadPromptTransparency();
-
     if (health.googleMaps?.configured && health.googleMaps?.apiKey) {
       initGoogleMap(health.googleMaps.apiKey);
     }
@@ -190,18 +197,45 @@ async function initApp() {
     $('#prohibited-list').innerHTML = health.prohibitedItems
       .map((item) => `<li>${escapeHtml(item)}</li>`)
       .join('');
-
-    setSenderTab(localStorage.getItem('returnroute-sender-tab') || 'new');
-    setAuthTab(localStorage.getItem('returnroute-auth-tab') || 'login');
-    await restoreSession();
-    await Promise.all([loadTrips(), loadSenderRequests(), loadOperatorRequests()]);
-
-    const savedView = localStorage.getItem('returnroute-active-view') || 'explore';
-    const canRestorePresenter = savedView !== 'presenter' || sessionStorage.getItem('returnroute-presenter-unlocked') === 'true';
-    switchView(canRestorePresenter ? savedView : 'explore');
   } catch (err) {
-    showToast(`Startup error: ${err.message}`);
+    const aiPill = $('#ai-mode-pill');
+    if (aiPill) {
+      aiPill.textContent = 'Server Unreachable';
+      aiPill.className = 'pill pill-demo';
+    }
+    showToast(`Startup warning: ${err.message}`);
   }
+
+  setSenderTab(localStorage.getItem('returnroute-sender-tab') || 'new');
+  setAuthTab(localStorage.getItem('returnroute-auth-tab') || 'login');
+  await restoreSession();
+  await Promise.allSettled([
+    loadTrips(),
+    loadSenderRequests(),
+    loadOperatorRequests(),
+    loadPromptTransparency(),
+  ]);
+
+  const routeViewMap = {
+    '/map': 'explore',
+    '/explore': 'explore',
+    '/send': 'sender',
+    '/sender': 'sender',
+    '/operator': 'operator',
+    '/trips': 'operator',
+    '/safety': 'safety',
+    '/auth': 'auth',
+  };
+  const pathView = routeViewMap[window.location.pathname.toLowerCase()];
+  const savedView = pathView || localStorage.getItem('returnroute-active-view') || 'explore';
+  const canRestorePresenter = savedView !== 'presenter' || sessionStorage.getItem('returnroute-presenter-unlocked') === 'true';
+  switchView(canRestorePresenter ? savedView : 'explore');
+
+  if ('serviceWorker' in navigator && window.location.protocol !== 'file:') {
+    navigator.serviceWorker.register('/sw.js').catch(() => {});
+  }
+  window.addEventListener('offline', () => showToast('You are offline. Cached pages remain visible; live actions require connection.'));
+  window.addEventListener('online', () => showToast('Connection restored.'));
 }
 
 async function restoreSession() {
@@ -266,9 +300,25 @@ async function loadTrips() {
   try {
     const { trips } = await apiFetch('/api/trips');
     state.trips = trips;
+    if ($('#op-kpi-trips')) {
+      $('#op-kpi-trips').textContent = String(state.trips.filter((t) => t.status === 'open').length);
+    }
     renderExploreTrips();
   } catch (err) {
     showToast(err.message);
+    const container = $('#explore-trips-list');
+    if (container) {
+      container.innerHTML = `
+        <div style="padding:1rem; text-align:center;">
+          <p class="muted small">Could not load corridor trips: ${escapeHtml(err.message)}</p>
+          <button type="button" class="btn btn-sm btn-primary" id="retry-trips-btn">Retry</button>
+        </div>
+      `;
+      $('#retry-trips-btn')?.addEventListener('click', () => loadTrips());
+    }
+    if ($('#ftc-badge')) $('#ftc-badge').textContent = 'Unavailable';
+    if ($('#ftc-operator')) $('#ftc-operator').textContent = 'Trips unavailable';
+    if ($('#ftc-vehicle')) $('#ftc-vehicle').textContent = 'Check connection and click Retry.';
   }
 }
 
@@ -286,17 +336,33 @@ function renderExploreTrips() {
   const container = $('#explore-trips-list');
 
   if (!filtered.length) {
-    container.innerHTML = `
+    const hasQuery = Boolean(q);
+    container.innerHTML = hasQuery
+      ? `
+      <div style="padding:1rem; text-align:center;">
+        <p class="muted small">No open trips match "${escapeHtml(state.searchQuery.trim())}".</p>
+        <button type="button" class="btn btn-sm btn-ghost" id="clear-search-btn">Clear Search</button>
+      </div>
+    `
+      : `
       <div style="padding:1rem; text-align:center;">
         <p class="muted small">No open trips listed yet.</p>
         <button type="button" class="btn btn-sm btn-primary" id="empty-list-trip-btn">+ List a Trip</button>
       </div>
     `;
+    $('#clear-search-btn')?.addEventListener('click', () => {
+      state.searchQuery = '';
+      if ($('#global-search-input')) $('#global-search-input').value = '';
+      if (typeof syncCorridorFilterChips === 'function') syncCorridorFilterChips('');
+      renderExploreTrips();
+    });
     $('#empty-list-trip-btn')?.addEventListener('click', () => switchView('operator'));
-    $('#ftc-badge').textContent = 'No Active Trips';
+    $('#ftc-badge').textContent = hasQuery ? 'No Matches' : 'No Active Trips';
     $('#ftc-price').textContent = '—';
-    $('#ftc-operator').textContent = 'List a Trip to Start';
-    $('#ftc-vehicle').textContent = 'Operators can publish spare cargo capacity in the Trips tab.';
+    $('#ftc-operator').textContent = hasQuery ? 'No matching trips' : 'List a Trip to Start';
+    $('#ftc-vehicle').textContent = hasQuery
+      ? 'Try clearing your search or selecting another corridor town.'
+      : 'Operators can publish spare cargo capacity in the Trips tab.';
     $('#ftc-origin').textContent = '—';
     $('#ftc-dest').textContent = '—';
     $('#ftc-capacity').textContent = '0 kg';
@@ -412,9 +478,13 @@ const routeMetricsCache = new Map();
 
 async function fetchRouteMetrics(origin, destination) {
   const cacheKey = `${origin}|${destination}`;
+  const isStillSelected = () => {
+    const active = state.trips.find((t) => t.id === state.selectedTripId);
+    return !active || (active.origin === origin && active.destination === destination);
+  };
   if (routeMetricsCache.has(cacheKey)) {
     const cached = routeMetricsCache.get(cacheKey);
-    if (cached?.distanceText && cached?.durationText) {
+    if (cached?.distanceText && cached?.durationText && isStillSelected()) {
       $('#map-route-badge').textContent = `${origin} → ${destination} · ${cached.distanceText} (${cached.durationText})`;
     }
     return;
@@ -423,8 +493,10 @@ async function fetchRouteMetrics(origin, destination) {
     const data = await apiFetch(
       `/api/maps/route?origin=${encodeURIComponent(origin)}&destination=${encodeURIComponent(destination)}`
     );
-    routeMetricsCache.set(cacheKey, data);
-    if (data.distanceText && data.durationText) {
+    if (data.mode !== 'schematic_fallback' && data.distanceText && data.durationText) {
+      routeMetricsCache.set(cacheKey, data);
+    }
+    if (data.distanceText && data.durationText && isStillSelected()) {
       $('#map-route-badge').textContent = `${origin} → ${destination} · ${data.distanceText} (${data.durationText})`;
     }
     if (googleDirectionsRenderer && window.google?.maps) {
@@ -586,7 +658,15 @@ $$('[data-preset]').forEach((btn) => {
     $('#category').value = p.cat;
     $('#dimensions').value = p.dims;
     $('#weightKg').value = p.weight;
-    showToast('Sample cargo details loaded.');
+    state.currentAssessment = null;
+    state.currentMatches = null;
+    if ($('#assessment-card')) $('#assessment-card').hidden = true;
+    if ($('#assessment-empty')) $('#assessment-empty').hidden = false;
+    if ($('#matches-section')) $('#matches-section').hidden = true;
+    if ($('#matches-list')) $('#matches-list').innerHTML = '';
+    if ($('#matches-count')) $('#matches-count').textContent = '0';
+    if ($('#confirm-assessment-cb')) $('#confirm-assessment-cb').checked = false;
+    showToast('Sample cargo details loaded. Click "Assess Cargo & Find Matches" to update.');
   });
 });
 
@@ -819,7 +899,6 @@ $('#matches-list').addEventListener('click', async (e) => {
   try {
     await apiFetch('/api/requests', {
       method: 'POST',
-      headers: { 'x-demo-role': 'sender' },
       body: JSON.stringify({
         tripId,
         pickupTown: state.currentInput.pickupTown,
@@ -833,6 +912,7 @@ $('#matches-list').addEventListener('click', async (e) => {
         deadline: state.currentInput.deadline,
         handlingNeeds: state.currentAssessment.assessment.handling_needs,
         hasPhoto: Boolean(state.photoDataUrl),
+        photoDataUrl: state.photoDataUrl || null,
         assessmentBadge: state.currentAssessment.badge,
         assessmentSummary: state.currentAssessment.assessment,
         senderConfirmedAssessment: true,
@@ -844,8 +924,10 @@ $('#matches-list').addEventListener('click', async (e) => {
     setSenderTab('list');
   } catch (err) {
     showToast(err.message);
-    btn.disabled = false;
-    btn.textContent = 'Select & Submit Request';
+  } finally {
+    const confirmed = Boolean($('#confirm-assessment-cb')?.checked);
+    btn.disabled = !confirmed;
+    btn.textContent = confirmed ? 'Select & Submit Request' : 'Confirm Assessment Above to Book';
   }
 });
 
@@ -871,11 +953,18 @@ async function loadSenderRequests() {
         </div>
         <p class="small">${escapeHtml(r.description)}</p>
         <p class="small muted">Assessment: ${escapeHtml(r.assessmentBadge)}${r.indicativeEstimateUsd !== null ? ` · Est. $${escapeHtml(r.indicativeEstimateUsd)} USD` : ''}</p>
-        ${
-          ['requested', 'accepted'].includes(r.status)
-            ? `<button type="button" class="btn btn-sm btn-outline sender-cancel-btn" data-id="${escapeHtml(r.id)}">Cancel Request</button>`
-            : ''
-        }
+        <div class="request-actions" style="display:flex; gap:0.5rem; flex-wrap:wrap; margin-top:0.4rem;">
+          ${
+            r.status === 'in_transit'
+              ? `<button type="button" class="btn btn-sm btn-primary sender-deliver-btn" data-id="${escapeHtml(r.id)}">Confirm Delivery Received</button>`
+              : ''
+          }
+          ${
+            ['requested', 'accepted'].includes(r.status)
+              ? `<button type="button" class="btn btn-sm btn-outline sender-cancel-btn" data-id="${escapeHtml(r.id)}">Cancel Request</button>`
+              : ''
+          }
+        </div>
       </div>
     `
       )
@@ -886,16 +975,18 @@ async function loadSenderRequests() {
 }
 
 $('#sender-requests-list').addEventListener('click', async (e) => {
-  const btn = e.target.closest('.sender-cancel-btn');
+  const cancelBtn = e.target.closest('.sender-cancel-btn');
+  const deliverBtn = e.target.closest('.sender-deliver-btn');
+  const btn = cancelBtn || deliverBtn;
   if (!btn) return;
+  const nextStatus = deliverBtn ? 'delivered' : 'cancelled';
   try {
     await apiFetch(`/api/requests/${btn.dataset.id}/status`, {
       method: 'PATCH',
-      headers: { 'x-demo-role': 'sender' },
-      body: JSON.stringify({ status: 'cancelled' }),
+      body: JSON.stringify({ status: nextStatus }),
     });
-    showToast('Request cancelled.');
-    await Promise.all([loadSenderRequests(), loadOperatorRequests()]);
+    showToast(deliverBtn ? 'Delivery confirmed! Thank you.' : 'Request cancelled.');
+    await Promise.all([loadSenderRequests(), loadOperatorRequests(), loadTrips()]);
   } catch (err) {
     showToast(err.message);
   }
@@ -927,14 +1018,23 @@ $('#operator-trip-form').addEventListener('submit', async (e) => {
     cargoRestrictions: $('#opRestrictions').value.trim(),
   };
 
+  if (payload.origin === payload.destination) {
+    errBox.textContent = 'Origin and destination must be different towns.';
+    errBox.hidden = false;
+    return;
+  }
+
   try {
     await apiFetch('/api/trips', {
       method: 'POST',
-      headers: { 'x-demo-role': 'operator' },
       body: JSON.stringify(payload),
     });
     showToast('Trip published!');
     e.target.reset();
+    if ($('#opOrigin')) $('#opOrigin').value = 'Harare';
+    if ($('#opDestination')) $('#opDestination').value = 'Bulawayo';
+    if ($('#opVehicleType')) $('#opVehicleType').value = 'Pickup Bakkie (Covered)';
+    if ($('#opName') && state.user?.name) $('#opName').value = state.user.name;
     await loadTrips();
   } catch (err) {
     errBox.textContent = err.message;
@@ -946,7 +1046,7 @@ async function loadOperatorRequests() {
   const list = $('#operator-requests-list');
   if (!state.user || state.user.role !== 'operator') {
     if ($('#op-kpi-trips')) {
-      $('#op-kpi-trips').textContent = String(state.trips.length);
+      $('#op-kpi-trips').textContent = String(state.trips.filter((t) => t.status === 'open').length);
       $('#op-kpi-pending').textContent = '0';
       $('#op-kpi-transit').textContent = '0';
       $('#op-kpi-delivered').textContent = '0';
@@ -959,7 +1059,7 @@ async function loadOperatorRequests() {
 
     // Update Operator KPI wells
     if ($('#op-kpi-trips')) {
-      $('#op-kpi-trips').textContent = String(state.trips.length);
+      $('#op-kpi-trips').textContent = String(state.trips.filter((t) => t.status === 'open').length);
       $('#op-kpi-pending').textContent = String(requests.filter((r) => r.status === 'requested').length);
       $('#op-kpi-transit').textContent = String(requests.filter((r) => r.status === 'in_transit').length);
       $('#op-kpi-delivered').textContent = String(requests.filter((r) => r.status === 'delivered').length);
@@ -1009,7 +1109,6 @@ $('#operator-requests-list').addEventListener('click', async (e) => {
   try {
     await apiFetch(`/api/requests/${btn.dataset.id}/status`, {
       method: 'PATCH',
-      headers: { 'x-demo-role': 'operator' },
       body: JSON.stringify({ status: btn.dataset.next }),
     });
     showToast(`Request updated to "${btn.dataset.next.replace('_', ' ')}".`);
@@ -1024,13 +1123,20 @@ $('#concern-form').addEventListener('submit', async (e) => {
   e.preventDefault();
   const successBox = $('#concern-success');
   if (successBox) successBox.hidden = true;
+  const details = $('#concernDetails').value.trim();
+  if (details.length < 5) {
+    showToast('Please enter at least 5 characters describing the concern.');
+    $('#concernDetails').focus();
+    return;
+  }
   try {
     const { report } = await apiFetch('/api/concerns', {
       method: 'POST',
       body: JSON.stringify({
         targetType: $('#concernTarget').value,
+        targetId: $('#concernTargetId')?.value.trim() || '',
         reason: $('#concernReason').value,
-        details: $('#concernDetails').value.trim(),
+        details,
       }),
     });
     if (successBox) {
@@ -1059,7 +1165,15 @@ async function loadPromptTransparency() {
       preEl.textContent = info.systemPrompt;
     }
   } catch {
-    // Non-blocking
+    const statusEl = $('#prompt-provider-status');
+    const preEl = $('#caimex-system-prompt-preview');
+    if (statusEl) {
+      statusEl.textContent = 'Unavailable';
+      statusEl.className = 'badge badge-demo';
+    }
+    if (preEl) {
+      preEl.textContent = 'Unable to load prompt details right now.';
+    }
   }
 }
 

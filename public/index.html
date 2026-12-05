@@ -594,7 +594,14 @@
             <div class="card">
               <h2>Prohibited Items</h2>
               <p class="muted small">Never list or transport these items on ReturnRoute:</p>
-              <ul id="prohibited-list" class="clean-list"></ul>
+              <ul id="prohibited-list" class="clean-list">
+              <li>Flammable fuels, petrol, diesel, gas cylinders, or explosives</li>
+              <li>Unsealed toxic chemicals, industrial acids, or restricted pesticides</li>
+              <li>Illegal drugs, narcotics, firearms, ammunition, or weapons</li>
+              <li>Live animals or unpermitted wildlife/agricultural quarantine goods</li>
+              <li>Cash, bearer financial instruments, or unsealed high-value jewellery</li>
+              <li>Stolen goods or items without lawful ownership/consignment authority</li>
+            </ul>
 
               <h2 class="mt-lg">Privacy &amp; Safety Standards</h2>
               <ul class="clean-list">
@@ -614,6 +621,10 @@
                     <option value="trip">A Listed Trip</option>
                     <option value="request">A Delivery Request</option>
                   </select>
+                </div>
+                <div class="field">
+                  <label for="concernTargetId">Reference ID (Optional Trip or Request ID)</label>
+                  <input id="concernTargetId" name="targetId" type="text" maxlength="80" placeholder="e.g., trip-demo-101 or RR-XXXX" />
                 </div>
                 <div class="field">
                   <label for="concernReason">Reason *</label>
@@ -675,7 +686,7 @@
             </div>
           </div>
 
-          <div class="two-col" id="auth-forms-wrap">
+          <div class="auth-single-col" id="auth-forms-wrap">
             <!-- Login Form -->
             <form id="login-form" class="card form-card" data-auth-panel="login" novalidate>
               <h2>Sign In</h2>
@@ -685,7 +696,7 @@
               </div>
               <div class="field">
                 <label for="loginPassword">Password *</label>
-                <input id="loginPassword" type="password" required placeholder="Minimum 6 characters" maxlength="128" />
+                <input id="loginPassword" type="password" required placeholder="Minimum 8 characters" maxlength="128" />
               </div>
               <div id="login-error" class="alert alert-error" hidden></div>
               <button type="submit" class="btn btn-primary btn-block" id="login-submit-btn">Sign In</button>
@@ -704,7 +715,7 @@
               </div>
               <div class="field">
                 <label for="regPassword">Password *</label>
-                <input id="regPassword" type="password" required placeholder="Minimum 6 characters" minlength="6" maxlength="128" />
+                <input id="regPassword" type="password" required placeholder="Minimum 8 characters" minlength="8" maxlength="128" />
               </div>
               <div class="field">
                 <label for="regRole">Account Type *</label>
@@ -816,9 +827,5 @@
   </div>
 
   <script src="app.js" defer></script>
-  <script>
-    window.va = window.va || function () { (window.vaq = window.vaq || []).push(arguments); };
-  </script>
-  <script defer src="/_vercel/insights/script.js"></script>
 </body>
 </html>
