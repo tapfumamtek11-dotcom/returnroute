@@ -307,7 +307,7 @@ function updateAuthUI() {
       $('#opName').value = state.user.name;
     }
   } else {
-    if (navBtn) navBtn.textContent = 'Sign In';
+    if (navBtn) navBtn.textContent = t('btn_sign_in', 'Sign In');
     if (signedInCard) signedInCard.hidden = true;
     if (formsWrap) formsWrap.hidden = false;
     if (modeTabs) modeTabs.hidden = false;
@@ -1635,8 +1635,8 @@ function applyTheme(theme) {
   const btn = $('#theme-toggle-btn');
   if (btn) {
     btn.innerHTML = next === 'light'
-      ? `${MOON_ICON_SVG}<span>Dark</span>`
-      : `${SUN_ICON_SVG}<span>Light</span>`;
+      ? `${MOON_ICON_SVG}<span>${escapeHtml(t('theme_dark', 'Dark'))}</span>`
+      : `${SUN_ICON_SVG}<span>${escapeHtml(t('theme_light', 'Light'))}</span>`;
     btn.setAttribute('aria-pressed', String(next === 'light'));
   }
   if (mapLibreMap) {
@@ -2124,7 +2124,9 @@ function renderOverviewAndContext() {
   const completedReqs = reqs.filter((r) => r.status === 'delivered');
 
   if ($('#overview-heading')) {
-    $('#overview-heading').textContent = state.user ? `Welcome back, ${state.user.name}` : 'Welcome to ReturnRoute';
+    $('#overview-heading').textContent = state.user
+      ? `${t('welcome_back', 'Welcome back')}, ${state.user.name}`
+      : t('welcome_guest', 'Welcome to ReturnRoute');
   }
   if ($('#ov-account-status')) {
     $('#ov-account-status').textContent = state.user
@@ -2470,6 +2472,14 @@ $('#stop-live-loc-btn')?.addEventListener('click', async () => {
 });
 
 // Stage F & G: Account Profile, Privacy & 10 Southern African Languages
+function t(key, fallback = '') {
+  const locales = window.RETURNROUTE_LOCALES;
+  if (!locales) return fallback;
+  const code = localStorage.getItem('returnroute-lang') || document.documentElement.lang || 'en';
+  const strings = locales.LOCALE_STRINGS[code] || locales.LOCALE_STRINGS.en || {};
+  return strings[key] || locales.LOCALE_STRINGS.en?.[key] || fallback;
+}
+
 function applyLanguage(langCode, persistRemote = true) {
   const locales = window.RETURNROUTE_LOCALES;
   if (!locales) return;
@@ -2482,9 +2492,23 @@ function applyLanguage(langCode, persistRemote = true) {
   if ($('#profile-language')) $('#profile-language').value = meta.code;
   if ($('#lang-coverage-hint')) {
     $('#lang-coverage-hint').textContent = meta.coverage === 'complete'
-      ? `${meta.name}: full interface coverage.`
-      : `${meta.name} (${meta.nativeName}): navigation & core labels translated; remaining secondary text in English (partial coverage).`;
+      ? `${meta.name} (${meta.nativeName}): full interface coverage.`
+      : `${meta.name} (${meta.nativeName}): partial coverage.`;
   }
+
+  // Translate all static [data-i18n] and [data-i18n-placeholder] elements across the entire site
+  $$('[data-i18n]').forEach((el) => {
+    const key = el.dataset.i18n;
+    if (key && strings[key]) {
+      el.textContent = strings[key];
+    }
+  });
+  $$('[data-i18n-placeholder]').forEach((el) => {
+    const key = el.dataset.i18nPlaceholder;
+    if (key && strings[key]) {
+      el.placeholder = strings[key];
+    }
+  });
 
   const navMap = {
     overview: strings.nav_overview,
@@ -2500,10 +2524,22 @@ function applyLanguage(langCode, persistRemote = true) {
     const label = btn.querySelector('.rail-label');
     if (label && navMap[btn.dataset.view]) label.textContent = navMap[btn.dataset.view];
   });
-  if ($('[data-goto="sender"].btn-primary')) $('[data-goto="sender"].btn-primary').textContent = strings.cta_send;
-  if ($('[data-goto="operator"].btn-outline')) $('[data-goto="operator"].btn-outline').textContent = strings.cta_list_trip;
-  if ($('[data-goto="explore"].btn-primary')) $('[data-goto="explore"].btn-primary').textContent = strings.cta_open_tracking;
-  if (!state.user && $('#overview-heading')) $('#overview-heading').textContent = strings.welcome_guest;
+
+  const themeBtn = $('#theme-toggle-btn');
+  if (themeBtn) {
+    const isLight = document.documentElement.dataset.theme === 'light';
+    themeBtn.innerHTML = isLight
+      ? `${MOON_ICON_SVG}<span>${escapeHtml(strings.theme_dark || 'Dark')}</span>`
+      : `${SUN_ICON_SVG}<span>${escapeHtml(strings.theme_light || 'Light')}</span>`;
+  }
+  if (!state.user && $('#auth-nav-btn')) {
+    $('#auth-nav-btn').textContent = strings.btn_sign_in || 'Sign In';
+  }
+  if ($('#overview-heading')) {
+    $('#overview-heading').textContent = state.user
+      ? `${strings.welcome_back || 'Welcome back'}, ${state.user.name}`
+      : (strings.welcome_guest || 'Welcome to ReturnRoute');
+  }
 
   if (persistRemote && state.user) {
     apiFetch('/api/account/profile', {

@@ -100,12 +100,12 @@
         <div class="topbar-left">
           <img src="assets/returnroute-logo.svg" alt="" class="topbar-logo-img" aria-hidden="true" />
           <span class="brand-title" id="brand-secret-trigger" title="ReturnRoute">ReturnRoute</span>
-          <span class="brand-tag">Zimbabwe Spare-Capacity Logistics</span>
+          <span class="brand-tag" data-i18n="brand_tag">Zimbabwe Spare-Capacity Logistics</span>
         </div>
 
         <div class="topbar-search">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-          <input id="global-search-input" type="search" placeholder="Search town, corridor, or vehicle..." aria-label="Search trips by town, corridor, or vehicle" />
+          <input id="global-search-input" type="search" placeholder="Search town, corridor, or vehicle..." data-i18n-placeholder="search_placeholder" aria-label="Search trips by town, corridor, or vehicle" />
         </div>
 
         <div class="topbar-right">
@@ -141,12 +141,12 @@
           <!-- Compact Executive Header (ref.avif / ref2.webp) -->
           <div class="ov-topbar-row">
             <div>
-              <h1 id="overview-heading" class="ov-greeting">Welcome to ReturnRoute</h1>
-              <p class="muted small ov-subline" id="ov-account-status">Zimbabwe spare-capacity logistics — check open corridors or send a package.</p>
+              <h1 id="overview-heading" class="ov-greeting" data-i18n="welcome_guest">Welcome to ReturnRoute</h1>
+              <p class="muted small ov-subline" id="ov-account-status" data-i18n="ov_sub_guest">Zimbabwe spare-capacity logistics — check open corridors or send a package.</p>
             </div>
             <div class="ov-header-actions">
-              <button type="button" class="btn btn-sm btn-outline" data-goto="operator">+ List Trip</button>
-              <button type="button" class="btn btn-sm btn-primary" data-goto="sender">+ Send Package</button>
+              <button type="button" class="btn btn-sm btn-outline" data-goto="operator" data-i18n="cta_list_trip">+ List Trip</button>
+              <button type="button" class="btn btn-sm btn-primary" data-goto="sender" data-i18n="cta_send">+ Send Package</button>
             </div>
           </div>
 
@@ -187,16 +187,16 @@
 
             <div class="ov-accent-tile" role="region" aria-label="Quick dispatch">
               <div>
-                <span class="ov-accent-kicker">ReturnRoute Dispatch</span>
-                <h2 class="ov-accent-title">Send a Package</h2>
-                <p class="ov-accent-copy">Match verified return-leg boot or van space across Zimbabwe corridors.</p>
+                <span class="ov-accent-kicker" data-i18n="ov_dispatch_kicker">ReturnRoute Dispatch</span>
+                <h2 class="ov-accent-title" data-i18n="ov_dispatch_title">Send a Package</h2>
+                <p class="ov-accent-copy" data-i18n="ov_dispatch_copy">Match verified return-leg boot or van space across Zimbabwe corridors.</p>
               </div>
               <div class="ov-accent-actions">
                 <button type="button" class="ov-accent-btn" data-goto="sender">
                   <span class="ov-plus-circle" aria-hidden="true">+</span>
-                  <span>Find a Driver</span>
+                  <span data-i18n="ov_find_driver">Find a Driver</span>
                 </button>
-                <button type="button" class="ov-accent-link" data-goto="explore">Open 3D Globe →</button>
+                <button type="button" class="ov-accent-link" data-goto="explore" data-i18n="ov_open_globe">Open 3D Globe →</button>
               </div>
             </div>
           </div>
@@ -205,13 +205,13 @@
           <div class="ov-rows-section mt-md">
             <div class="ov-section-head">
               <div class="ov-section-title-wrap">
-                <h2>Recent Deliveries &amp; Activity</h2>
+                <h2 data-i18n="ov_recent_title">Recent Deliveries &amp; Activity</h2>
                 <div class="segmented-control ov-seg" role="group" aria-label="Filter recent deliveries">
-                  <button type="button" class="seg-btn is-active" id="ov-seg-ongoing" data-ov-filter="ongoing">Ongoing</button>
-                  <button type="button" class="seg-btn" id="ov-seg-complete" data-ov-filter="complete">Complete</button>
+                  <button type="button" class="seg-btn is-active" id="ov-seg-ongoing" data-ov-filter="ongoing" data-i18n="ov_ongoing">Ongoing</button>
+                  <button type="button" class="seg-btn" id="ov-seg-complete" data-ov-filter="complete" data-i18n="ov_complete">Complete</button>
                 </div>
               </div>
-              <button type="button" class="btn btn-sm btn-ghost" data-goto="deliveries">View All →</button>
+              <button type="button" class="btn btn-sm btn-ghost" data-goto="deliveries" data-i18n="ov_view_all">View All →</button>
             </div>
             <div id="ov-recent-deliveries" class="ov-row-list">
               <div class="ov-row-bar">
@@ -227,8 +227,8 @@
             <div class="card neu-tile ov-chart-card">
               <div class="card-top-row">
                 <div>
-                  <span class="ov-tile-kicker">Corridor Capacity</span>
-                  <h3>Available Space (kg)</h3>
+                  <span class="ov-tile-kicker" data-i18n="ov_cap_kicker">Corridor Capacity</span>
+                  <h3 data-i18n="ov_cap_title">Available Space (kg)</h3>
                 </div>
                 <strong class="ov-kpi-inline" id="ov-open-trips">0</strong>
               </div>
@@ -256,8 +256,8 @@
             <div class="card neu-tile ov-chart-card">
               <div class="card-top-row">
                 <div>
-                  <span class="ov-tile-kicker">Activity Summary</span>
-                  <h3>Deliveries &amp; PODs</h3>
+                  <span class="ov-tile-kicker" data-i18n="ov_act_kicker">Activity Summary</span>
+                  <h3 data-i18n="ov_act_title">Deliveries &amp; PODs</h3>
                 </div>
               </div>
               <div class="ov-mix-row">
@@ -271,12 +271,12 @@
                 <div class="ov-mix-stats">
                   <div class="ov-mix-stat">
                     <span class="ov-dot is-gold" aria-hidden="true"></span>
-                    <span class="small muted">Active</span>
+                    <span class="small muted" data-i18n="ov_active_lbl">Active</span>
                     <strong class="ov-mix-num" id="ov-active-deliveries">0</strong>
                   </div>
                   <div class="ov-mix-stat">
                     <span class="ov-dot is-emerald" aria-hidden="true"></span>
-                    <span class="small muted">Completed</span>
+                    <span class="small muted" data-i18n="ov_completed_lbl">Completed</span>
                     <strong class="ov-mix-num" id="ov-completed-deliveries">0</strong>
                   </div>
                 </div>
@@ -287,8 +287,8 @@
             <div class="card neu-tile ov-chart-card">
               <div class="card-top-row">
                 <div>
-                  <span class="ov-tile-kicker">Route Preview</span>
-                  <h3>Tracking</h3>
+                  <span class="ov-tile-kicker" data-i18n="ov_route_kicker">Route Preview</span>
+                  <h3 data-i18n="ov_route_title">Tracking</h3>
                 </div>
                 <span class="badge badge-neutral" id="ov-tracking-badge">OpenStreetMap</span>
               </div>
@@ -296,22 +296,22 @@
                 <div class="ov-route-stop">
                   <span class="ov-stop-dot is-pickup" aria-hidden="true"></span>
                   <div>
-                    <span class="ov-stop-label">Pick Up</span>
+                    <span class="ov-stop-label" data-i18n="ov_pickup">Pick Up</span>
                     <strong class="ov-stop-town" id="ov-route-pickup">Harare</strong>
                   </div>
                 </div>
                 <div class="ov-route-stop">
                   <span class="ov-stop-dot is-dropoff" aria-hidden="true"></span>
                   <div>
-                    <span class="ov-stop-label">Drop Off</span>
+                    <span class="ov-stop-label" data-i18n="ov_dropoff">Drop Off</span>
                     <strong class="ov-stop-town" id="ov-route-dropoff">Bulawayo</strong>
                   </div>
                 </div>
               </div>
-              <p class="small muted ov-route-meta" id="ov-tracking-summary">Inspect live corridor routes, pickup/delivery towns, and active trips on the dedicated Tracking page.</p>
+              <p class="small muted ov-route-meta" id="ov-tracking-summary" data-i18n="ov_tracking_copy">Inspect live corridor routes, pickup/delivery towns, and active trips on the dedicated Tracking page.</p>
               <div class="btn-row mt-sm">
-                <button type="button" class="btn btn-sm btn-primary" data-goto="explore">Open Tracking</button>
-                <button type="button" class="btn btn-sm btn-outline" data-goto="messages">Messages</button>
+                <button type="button" class="btn btn-sm btn-primary" data-goto="explore" data-i18n="cta_open_tracking">Open Tracking</button>
+                <button type="button" class="btn btn-sm btn-outline" data-goto="messages" data-i18n="nav_messages">Messages</button>
               </div>
             </div>
           </div>
@@ -321,13 +321,13 @@
         <section id="view-explore" class="view" aria-labelledby="explore-heading">
           <div class="workspace-header">
             <div>
-              <h1 id="explore-heading">Corridor Map &amp; Open Capacity</h1>
-              <p class="muted small">Make every journey carry something valuable — inspect a corridor or book spare cargo space.</p>
+              <h1 id="explore-heading" data-i18n="exp_title">Corridor Map &amp; Open Capacity</h1>
+              <p class="muted small" data-i18n="exp_sub">Make every journey carry something valuable — inspect a corridor or book spare cargo space.</p>
             </div>
             <div class="segmented-control" role="group" aria-label="Quick actions">
-              <button type="button" class="seg-btn is-active" data-goto="explore">Corridor Map</button>
-              <button type="button" class="seg-btn" data-goto="sender">+ Send Item</button>
-              <button type="button" class="seg-btn" data-goto="operator">+ List Trip</button>
+              <button type="button" class="seg-btn is-active" data-goto="explore" data-i18n="exp_seg_map">Corridor Map</button>
+              <button type="button" class="seg-btn" data-goto="sender" data-i18n="exp_seg_send">+ Send Item</button>
+              <button type="button" class="seg-btn" data-goto="operator" data-i18n="exp_seg_trip">+ List Trip</button>
             </div>
           </div>
 
@@ -372,7 +372,7 @@
               <!-- Top-Left Card: Corridor Filter Chips + Available Trips -->
               <aside class="gmaps-left-drawer globe-card globe-card-tl" aria-label="Available trips">
                 <div class="roster-header">
-                  <span class="roster-title">Available Trips</span>
+                  <span class="roster-title" data-i18n="exp_avail_trips">Available Trips</span>
                   <span class="badge badge-neutral" id="explore-trip-count">0</span>
                 </div>
                 <div class="corridor-chips" id="corridor-filter-chips" role="group" aria-label="Filter by corridor">
@@ -388,7 +388,7 @@
               <!-- Bottom-Left Card: Active Delivery Tracking & Opt-In Driver GPS -->
               <aside class="globe-card globe-card-bl" id="tracking-detail-panel" aria-label="Active delivery tracking">
                 <div class="card-top-row">
-                  <span class="roster-title">Delivery Tracking</span>
+                  <span class="roster-title" data-i18n="exp_deliv_track">Delivery Tracking</span>
                   <select id="tracking-booking-select" aria-label="Select booking to track" style="max-width: 155px; font-size:0.75rem;">
                     <option value="">Select booking...</option>
                   </select>
@@ -441,7 +441,7 @@
                   <div class="capacity-bar"><span id="ftc-capacity-fill" style="width: 0%"></span></div>
                 </div>
 
-                <button type="button" class="btn btn-primary btn-block" id="ftc-send-btn">
+                <button type="button" class="btn btn-primary btn-block" id="ftc-send-btn" data-i18n="exp_send_route">
                   Send Item on This Route →
                 </button>
               </aside>
@@ -449,7 +449,7 @@
               <!-- Bottom-Right Card: 7-Day Route Weather (Open-Meteo) -->
               <aside class="globe-card globe-card-br" aria-label="7-Day Route Weather">
                 <div class="card-top-row">
-                  <span class="roster-title">7-Day Route Weather</span>
+                  <span class="roster-title" data-i18n="exp_weather">7-Day Route Weather</span>
                   <span class="badge badge-neutral">Africa/Harare</span>
                 </div>
                 <div id="tracking-weather-body" class="stack-list globe-weather-scroll">
@@ -465,12 +465,12 @@
         <section id="view-sender" class="view" aria-labelledby="sender-heading">
           <div class="workspace-header">
             <div>
-              <h1 id="sender-heading">Send an Item</h1>
-              <p class="muted small">Describe your cargo, confirm the advisory assessment, and select a compatible trip.</p>
+              <h1 id="sender-heading" data-i18n="snd_title">Send an Item</h1>
+              <p class="muted small" data-i18n="snd_sub">Describe your cargo, confirm the advisory assessment, and select a compatible trip.</p>
             </div>
             <div class="segmented-control" role="tablist" aria-label="Sender sections">
-              <button type="button" class="seg-btn is-active" data-sender-tab="new">New Request</button>
-              <button type="button" class="seg-btn" data-sender-tab="list">My Requests</button>
+              <button type="button" class="seg-btn is-active" data-sender-tab="new" data-i18n="snd_new_tab">New Request</button>
+              <button type="button" class="seg-btn" data-sender-tab="list" data-i18n="snd_my_tab">My Requests</button>
             </div>
           </div>
 
@@ -485,7 +485,7 @@
             <!-- Left: Delivery Request Form -->
             <form id="sender-form" class="card form-card" data-sender-panel="new" novalidate>
               <div class="card-top-row">
-                <h2>1. Delivery Details</h2>
+                <h2 data-i18n="snd_step1">1. Delivery Details</h2>
                 <div class="quick-chips" aria-label="Quick fill sample cargo">
                   <button type="button" class="chip-btn" data-preset="solar">
                     <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
@@ -505,28 +505,28 @@
               <div class="route-box">
                 <div class="form-row">
                   <div class="field">
-                    <label for="pickupTown">Pick Up Town *</label>
+                    <label for="pickupTown" data-i18n="snd_pickup_town">Pick Up Town *</label>
                     <select id="pickupTown" name="pickupTown" required></select>
                   </div>
                   <div class="field">
-                    <label for="destinationTown">Drop Off Town *</label>
+                    <label for="destinationTown" data-i18n="snd_dest_town">Drop Off Town *</label>
                     <select id="destinationTown" name="destinationTown" required></select>
                   </div>
                 </div>
                 <div class="form-row">
                   <div class="field">
-                    <label for="pickupArea">Pick Up Area (General only)</label>
+                    <label for="pickupArea" data-i18n="snd_pickup_area">Pick Up Area (General only)</label>
                     <input id="pickupArea" name="pickupArea" type="text" placeholder="e.g. Msasa Industrial" maxlength="100" />
                   </div>
                   <div class="field">
-                    <label for="destinationArea">Drop Off Area (General only)</label>
+                    <label for="destinationArea" data-i18n="snd_dest_area">Drop Off Area (General only)</label>
                     <input id="destinationArea" name="destinationArea" type="text" placeholder="e.g. Gweru CBD" maxlength="100" />
                   </div>
                 </div>
               </div>
 
               <div class="field">
-                <label for="description">Item Description *</label>
+                <label for="description" data-i18n="snd_item_desc">Item Description *</label>
                 <textarea id="description" name="description" rows="3" required minlength="5" maxlength="800" placeholder="e.g. 2 boxed solar charge controllers and mounting brackets"></textarea>
               </div>
 
@@ -680,8 +680,8 @@
         <section id="view-operator" class="view" aria-labelledby="operator-heading">
           <div class="workspace-header">
             <div>
-              <h1 id="operator-heading">Operator Dashboard</h1>
-              <p class="muted small">Publish spare cargo capacity and manage incoming delivery requests.</p>
+              <h1 id="operator-heading" data-i18n="op_title">Operator Dashboard</h1>
+              <p class="muted small" data-i18n="op_sub">Publish spare cargo capacity and manage incoming delivery requests.</p>
             </div>
           </div>
 
@@ -707,7 +707,7 @@
 
           <div class="two-col">
             <form id="operator-trip-form" class="card form-card" novalidate>
-              <h2>List a Trip with Spare Capacity</h2>
+              <h2 data-i18n="op_list_title">List a Trip with Spare Capacity</h2>
 
               <div class="field">
                 <label for="opName">Operator Display Name *</label>
@@ -716,29 +716,29 @@
 
               <div class="form-row">
                 <div class="field">
-                  <label for="opOrigin">Origin Town *</label>
+                  <label for="opOrigin" data-i18n="op_origin">Origin Town *</label>
                   <select id="opOrigin" name="origin" required></select>
                 </div>
                 <div class="field">
-                  <label for="opDestination">Destination Town *</label>
+                  <label for="opDestination" data-i18n="op_dest">Destination Town *</label>
                   <select id="opDestination" name="destination" required></select>
                 </div>
               </div>
 
               <div class="form-row">
                 <div class="field">
-                  <label for="opDate">Departure Date *</label>
+                  <label for="opDate" data-i18n="op_date">Departure Date *</label>
                   <input id="opDate" name="departureDate" type="date" required value="2026-12-11" />
                 </div>
                 <div class="field">
-                  <label for="opWindow">Departure Window *</label>
+                  <label for="opWindow" data-i18n="op_window">Departure Window *</label>
                   <input id="opWindow" name="departureWindow" type="text" required value="07:00 – 08:30 CAT" maxlength="40" />
                 </div>
               </div>
 
               <div class="form-row">
                 <div class="field">
-                  <label for="opVehicleType">Vehicle Type *</label>
+                  <label for="opVehicleType" data-i18n="op_vehicle">Vehicle Type *</label>
                   <select id="opVehicleType" name="vehicleType" required></select>
                 </div>
                 <div class="field">
@@ -749,11 +749,11 @@
 
               <div class="form-row">
                 <div class="field">
-                  <label for="opCapacity">Spare Capacity (kg) *</label>
+                  <label for="opCapacity" data-i18n="op_cap">Spare Capacity (kg) *</label>
                   <input id="opCapacity" name="availableCapacityKg" type="number" required min="5" max="25000" value="350" />
                 </div>
                 <div class="field">
-                  <label for="opPrice">Indicative Price (USD) *</label>
+                  <label for="opPrice" data-i18n="op_price">Indicative Price (USD) *</label>
                   <input id="opPrice" name="indicativePriceUsd" type="number" required min="0" max="5000" value="20" />
                 </div>
               </div>
@@ -765,14 +765,14 @@
 
               <div id="operator-form-error" class="alert alert-error" hidden></div>
 
-              <button type="submit" class="btn btn-primary btn-block">Publish Trip</button>
+              <button type="submit" class="btn btn-primary btn-block" data-i18n="op_publish">Publish Trip</button>
             </form>
 
             <div class="results-col">
               <div class="card">
                 <div class="card-top-row">
-                  <h2>Incoming Delivery Requests</h2>
-                  <button type="button" class="btn btn-sm btn-outline" id="refresh-op-requests">Refresh</button>
+                  <h2 data-i18n="op_incoming">Incoming Delivery Requests</h2>
+                  <button type="button" class="btn btn-sm btn-outline" id="refresh-op-requests" data-i18n="del_refresh">Refresh</button>
                 </div>
                 <p class="muted small">Privacy: Exact handover notes stay hidden until you accept a request.</p>
                 <div id="operator-requests-list" class="requests-list"></div>
@@ -785,14 +785,14 @@
         <section id="view-safety" class="view" aria-labelledby="safety-heading">
           <div class="workspace-header">
             <div>
-              <h1 id="safety-heading">Safety &amp; Prohibited Items</h1>
-              <p class="muted small">Cargo guidelines, privacy protections, and concern reporting.</p>
+              <h1 id="safety-heading" data-i18n="saf_title">Safety &amp; Prohibited Items</h1>
+              <p class="muted small" data-i18n="saf_sub">Cargo guidelines, privacy protections, and concern reporting.</p>
             </div>
           </div>
 
           <div class="two-col">
             <div class="card">
-              <h2>Prohibited Items</h2>
+              <h2 data-i18n="saf_prohibited">Prohibited Items</h2>
               <p class="muted small">Never list or transport these items on ReturnRoute:</p>
               <ul id="prohibited-list" class="clean-list">
               <li>Flammable fuels, petrol, diesel, gas cylinders, or explosives</li>
@@ -803,7 +803,7 @@
               <li>Stolen goods or items without lawful ownership/consignment authority</li>
             </ul>
 
-              <h2 class="mt-lg">Privacy &amp; Safety Standards</h2>
+              <h2 class="mt-lg" data-i18n="saf_standards">Privacy &amp; Safety Standards</h2>
               <ul class="clean-list">
                 <li>Public listings show town/area only—never precise home or street addresses.</li>
                 <li>Exact handover details are shared with the operator only after a request is accepted.</li>
@@ -813,7 +813,7 @@
 
             <div class="results-col">
               <form id="concern-form" class="card form-card" novalidate>
-                <h2>Flag a Safety Concern</h2>
+                <h2 data-i18n="saf_concern">Flag a Safety Concern</h2>
                 <div class="field">
                   <label for="concernTarget">Related To</label>
                   <select id="concernTarget" name="targetType">
@@ -865,18 +865,18 @@
         <section id="view-auth" class="view" aria-labelledby="auth-heading">
           <div class="workspace-header">
             <div>
-              <h1 id="auth-heading">Account &amp; Access</h1>
-              <p class="muted small">Sign in or create a ReturnRoute account to publish trips or submit delivery bookings.</p>
+              <h1 id="auth-heading" data-i18n="auth_title">Account &amp; Access</h1>
+              <p class="muted small" data-i18n="auth_sub">Sign in or create a ReturnRoute account to publish trips or submit delivery bookings.</p>
             </div>
             <div class="segmented-control" id="auth-mode-tabs" role="tablist" aria-label="Account mode">
-              <button type="button" class="seg-btn is-active" data-auth-tab="login">Sign In</button>
-              <button type="button" class="seg-btn" data-auth-tab="register">Create Account</button>
+              <button type="button" class="seg-btn is-active" data-auth-tab="login" data-i18n="auth_sign_in_title">Sign In</button>
+              <button type="button" class="seg-btn" data-auth-tab="register" data-i18n="auth_create_title">Create Account</button>
             </div>
           </div>
 
           <div id="auth-signed-in-card" class="card stack-list" hidden>
             <div class="card-top-row">
-              <h2>Account &amp; Privacy</h2>
+              <h2 data-i18n="auth_privacy_title">Account &amp; Privacy</h2>
               <span class="badge badge-ai" id="auth-user-role">Sender</span>
             </div>
             <p><strong id="auth-user-name">—</strong> (<span id="auth-user-email" class="muted">—</span>)</p>
@@ -889,17 +889,17 @@
             <form id="account-profile-form" class="stack-list" novalidate>
               <div class="two-col">
                 <div class="field">
-                  <label for="profile-display-name">Display Name</label>
+                  <label for="profile-display-name" data-i18n="auth_display_name">Display Name</label>
                   <input id="profile-display-name" type="text" minlength="2" maxlength="60" placeholder="Your name or business" />
                 </div>
                 <div class="field">
-                  <label for="profile-phone">Private Contact Number (Never shared publicly)</label>
+                  <label for="profile-phone" data-i18n="auth_phone">Private Contact Number (Never shared publicly)</label>
                   <input id="profile-phone" type="text" maxlength="30" placeholder="+263 77 ..." />
                 </div>
               </div>
               <div class="two-col">
                 <div class="field">
-                  <label for="profile-language">Language (10 Southern African Languages)</label>
+                  <label for="profile-language" data-i18n="auth_lang_label">Language (10 Southern African Languages)</label>
                   <select id="profile-language">
                     <option value="en">English</option>
                     <option value="sn">Shona (ChiShona)</option>
@@ -935,43 +935,43 @@
           <div class="auth-single-col" id="auth-forms-wrap">
             <!-- Login Form -->
             <form id="login-form" class="card form-card" data-auth-panel="login" novalidate>
-              <h2>Sign In</h2>
+              <h2 data-i18n="auth_sign_in_title">Sign In</h2>
               <div class="field">
-                <label for="loginEmail">Email Address *</label>
+                <label for="loginEmail" data-i18n="auth_email">Email Address *</label>
                 <input id="loginEmail" type="text" required placeholder="you@example.co.zw" maxlength="120" />
               </div>
               <div class="field">
-                <label for="loginPassword">Password *</label>
+                <label for="loginPassword" data-i18n="auth_password">Password *</label>
                 <input id="loginPassword" type="password" required placeholder="Minimum 8 characters" maxlength="128" />
               </div>
               <div id="login-error" class="alert alert-error" hidden></div>
-              <button type="submit" class="btn btn-primary btn-block" id="login-submit-btn">Sign In</button>
+              <button type="submit" class="btn btn-primary btn-block" id="login-submit-btn" data-i18n="auth_sign_in_title">Sign In</button>
             </form>
 
             <!-- Register Form -->
             <form id="register-form" class="card form-card sender-panel-hidden" data-auth-panel="register" novalidate>
-              <h2>Create Account</h2>
+              <h2 data-i18n="auth_create_title">Create Account</h2>
               <div class="field">
-                <label for="regName">Full Name or Business Name *</label>
+                <label for="regName" data-i18n="auth_name">Full Name or Business Name *</label>
                 <input id="regName" type="text" required placeholder="e.g. Chipo Moyo" minlength="2" maxlength="60" />
               </div>
               <div class="field">
-                <label for="regEmail">Email Address *</label>
+                <label for="regEmail" data-i18n="auth_email">Email Address *</label>
                 <input id="regEmail" type="text" required placeholder="you@example.co.zw" maxlength="120" />
               </div>
               <div class="field">
-                <label for="regPassword">Password *</label>
+                <label for="regPassword" data-i18n="auth_password">Password *</label>
                 <input id="regPassword" type="password" required placeholder="Minimum 8 characters" minlength="8" maxlength="128" />
               </div>
               <div class="field">
-                <label for="regRole">Account Type *</label>
+                <label for="regRole" data-i18n="auth_role">Account Type *</label>
                 <select id="regRole">
                   <option value="sender">Sender (Book spare cargo space)</option>
                   <option value="operator">Transport Operator (List trips &amp; accept cargo)</option>
                 </select>
               </div>
               <div id="register-error" class="alert alert-error" hidden></div>
-              <button type="submit" class="btn btn-primary btn-block" id="register-submit-btn">Create Account</button>
+              <button type="submit" class="btn btn-primary btn-block" id="register-submit-btn" data-i18n="auth_create_title">Create Account</button>
             </form>
           </div>
 
@@ -1005,8 +1005,8 @@
         <section id="view-deliveries" class="view" aria-labelledby="deliveries-heading">
           <div class="workspace-header">
             <div>
-              <h1 id="deliveries-heading">My Deliveries</h1>
-              <p class="muted small">Track your active bookings or switch to Operator Trips to manage cargo capacity.</p>
+              <h1 id="deliveries-heading" data-i18n="del_title">My Deliveries</h1>
+              <p class="muted small" data-i18n="del_sub">Track your active bookings or switch to Operator Trips to manage cargo capacity.</p>
             </div>
             <div class="btn-row">
               <button type="button" class="btn btn-sm btn-primary" data-goto="sender">+ Send a Package</button>
@@ -1022,8 +1022,8 @@
         <section id="view-messages" class="view" aria-labelledby="messages-heading">
           <div class="workspace-header">
             <div>
-              <h1 id="messages-heading">Messages</h1>
-              <p class="muted small">Booking-specific driver and sender communication without exposing personal phone numbers.</p>
+              <h1 id="messages-heading" data-i18n="msg_title">Messages</h1>
+              <p class="muted small" data-i18n="msg_sub">Booking-specific driver and sender communication without exposing personal phone numbers.</p>
             </div>
             <div class="btn-row">
               <button type="button" class="btn btn-sm btn-outline" id="refresh-messages-btn">Refresh</button>
@@ -1065,8 +1065,8 @@
         <section id="view-notifications" class="view" aria-labelledby="notifications-heading">
           <div class="workspace-header">
             <div>
-              <h1 id="notifications-heading">Notifications</h1>
-              <p class="muted small">Delivery progress updates and status events for your bookings.</p>
+              <h1 id="notifications-heading" data-i18n="not_title">Notifications</h1>
+              <p class="muted small" data-i18n="not_sub">Delivery progress updates and status events for your bookings.</p>
             </div>
             <button type="button" class="btn btn-sm btn-outline" id="refresh-notifs-btn">Refresh</button>
           </div>
@@ -1119,32 +1119,32 @@
       <aside class="context-rail" aria-label="Contextual summary">
         <div class="card context-card">
           <div class="card-top-row">
-            <span class="ctx-title">Active Booking</span>
-            <span class="badge badge-neutral" id="ctx-booking-badge">Idle</span>
+            <span class="ctx-title" data-i18n="ctx_active_booking">Active Booking</span>
+            <span class="badge badge-neutral" id="ctx-booking-badge" data-i18n="ctx_idle">Idle</span>
           </div>
-          <p class="small muted" id="ctx-booking-text">No active booking selected yet.</p>
+          <p class="small muted" id="ctx-booking-text" data-i18n="ctx_no_booking">No active booking selected yet.</p>
         </div>
 
         <div class="card context-card">
           <div class="card-top-row">
-            <span class="ctx-title">Selected Corridor</span>
+            <span class="ctx-title" data-i18n="ctx_selected_corridor">Selected Corridor</span>
           </div>
-          <p class="small muted" id="ctx-corridor-text">Select a trip on Tracking to inspect route details.</p>
+          <p class="small muted" id="ctx-corridor-text" data-i18n="ctx_select_trip">Select a trip on Tracking to inspect route details.</p>
         </div>
 
         <div class="card context-card">
           <div class="card-top-row">
-            <span class="ctx-title">Notifications</span>
-            <button type="button" class="btn btn-sm btn-ghost" data-goto="notifications">All</button>
+            <span class="ctx-title" data-i18n="ctx_notifications">Notifications</span>
+            <button type="button" class="btn btn-sm btn-ghost" data-goto="notifications" data-i18n="ctx_all">All</button>
           </div>
-          <div id="ctx-notifications-list" class="small muted">No recent alerts.</div>
+          <div id="ctx-notifications-list" class="small muted" data-i18n="ctx_no_alerts">No recent alerts.</div>
         </div>
 
         <div class="card context-card">
-          <span class="ctx-title">Help Shortcuts</span>
+          <span class="ctx-title" data-i18n="ctx_help">Help Shortcuts</span>
           <div class="btn-row mt-sm">
-            <button type="button" class="btn btn-sm btn-outline" data-goto="safety">Prohibited Items</button>
-            <button type="button" class="btn btn-sm btn-outline" data-goto="explore">Tracking Map</button>
+            <button type="button" class="btn btn-sm btn-outline" data-goto="safety" data-i18n="ctx_prohibited">Prohibited Items</button>
+            <button type="button" class="btn btn-sm btn-outline" data-goto="explore" data-i18n="ctx_tracking_map">Tracking Map</button>
           </div>
         </div>
       </aside>
@@ -1156,23 +1156,23 @@
   <nav class="mobile-nav" aria-label="Mobile navigation">
     <button type="button" class="mobile-nav-btn is-active" data-view="overview">
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
-      <span>Home</span>
+      <span data-i18n="mob_home">Home</span>
     </button>
     <button type="button" class="mobile-nav-btn" data-view="sender">
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/></svg>
-      <span>Find</span>
+      <span data-i18n="mob_find">Find</span>
     </button>
     <button type="button" class="mobile-nav-btn" data-view="explore">
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21"/></svg>
-      <span>Track</span>
+      <span data-i18n="mob_track">Track</span>
     </button>
     <button type="button" class="mobile-nav-btn" data-view="notifications">
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
-      <span>Alerts</span>
+      <span data-i18n="mob_alerts">Alerts</span>
     </button>
     <button type="button" class="mobile-nav-btn" data-view="auth">
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
-      <span>Account</span>
+      <span data-i18n="mob_account">Account</span>
     </button>
   </nav>
 
