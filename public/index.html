@@ -11,6 +11,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&family=Cormorant+Garamond:ital,wght@0,400;0,600;1,400&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
@@ -119,11 +120,11 @@
           </div>
 
           <div class="gmaps-stage neu-surface">
-            <!-- Full-Bleed Map Canvas (Google Maps when configured, artistic dark-mode Zimbabwe cartography SVG fallback) -->
+            <!-- Full-Bleed Map Canvas (Leaflet + OpenStreetMap with SVG offline fallback) -->
             <div class="gmaps-canvas-wrap" id="gmaps-canvas-wrap">
-              <div id="google-map-canvas" style="width:100%; height:100%; min-height:560px;" hidden></div>
+              <div id="leaflet-map-canvas" style="width:100%; height:100%; min-height:560px;"></div>
 
-              <svg id="schematic-map-svg" class="corridor-svg" viewBox="0 0 1200 896" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Dark-mode Zimbabwe primary roads and cargo corridors map">
+              <svg id="schematic-map-svg" class="corridor-svg" hidden viewBox="0 0 1200 896" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Dark-mode Zimbabwe primary roads and cargo corridors map">
                 <rect width="1200" height="896" fill="#0d0f14"/>
 
                 <g id="map-viewport" transform="translate(0, 0) scale(1)">
@@ -189,7 +190,7 @@
 
               <!-- Google Maps-style Top Overlay Pills -->
               <div class="gmaps-top-pills">
-                <span class="badge badge-dark" id="map-mode-badge">Schematic Corridor Map · Not Live GPS</span>
+                <span class="badge badge-dark" id="map-mode-badge">OpenStreetMap · Corridor Map</span>
                 <span class="badge badge-neutral" id="map-route-badge">All Corridors</span>
               </div>
 
@@ -826,6 +827,7 @@
     </form>
   </div>
 
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" defer crossorigin=""></script>
   <script src="app.js" defer></script>
 </body>
 </html>

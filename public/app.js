@@ -45,7 +45,10 @@ function switchView(viewName) {
   if (target) target.classList.add('is-active');
   localStorage.setItem('returnroute-active-view', safeView);
 
-  if (safeView === 'explore') loadTrips();
+  if (safeView === 'explore') {
+    loadTrips();
+    if (leafletMap) setTimeout(() => leafletMap.invalidateSize(), 50);
+  }
   if (safeView === 'sender') loadSenderRequests();
   if (safeView === 'operator') loadOperatorRequests();
 }
@@ -184,9 +187,7 @@ async function initApp() {
       applyDemoAuthVisibility(localStorage.getItem('returnroute-hide-demo') === 'true');
     }
 
-    if (health.googleMaps?.configured && health.googleMaps?.apiKey) {
-      initGoogleMap(health.googleMaps.apiKey);
-    }
+    initLeafletMap();
 
     populateSelect($('#pickupTown'), health.towns, 'Harare');
     populateSelect($('#destinationTown'), health.towns, 'Gweru');
@@ -204,6 +205,7 @@ async function initApp() {
       aiPill.className = 'pill pill-demo';
     }
     showToast(`Startup warning: ${err.message}`);
+    initLeafletMap();
   }
 
   setSenderTab(localStorage.getItem('returnroute-sender-tab') || 'new');
@@ -416,7 +418,9 @@ function updateFloatingTripCard(trip) {
   $('#ftc-capacity-fill').style.width = `${pct}%`;
   $('#map-route-badge').textContent = `${trip.origin} → ${trip.destination}`;
 
-  // Highlight active SVG corridor if present
+  // Highlight active route on Leaflet OpenStreetMap (and SVG fallback if active)
+  updateLeafletTripRoute(trip);
+
   $$('.route-line').forEach((line) => {
     line.setAttribute('stroke-opacity', '0');
     line.setAttribute('stroke-width', '4');
@@ -430,47 +434,115 @@ function updateFloatingTripCard(trip) {
     activeLine.classList.add('is-active-route');
   }
 
-  // Fetch cached Google Maps route metrics when configured
+  // Fetch cached corridor route metrics
   fetchRouteMetrics(trip.origin, trip.destination);
 }
 
-let googleMapInstance = null;
-let googleDirectionsRenderer = null;
+const ZIMBABWE_TOWN_COORDS = {
+  Harare: [-17.8252, 31.0335],
+  Bulawayo: [-20.1325, 28.6265],
+  Mutare: [-18.9707, 32.6709],
+  Gweru: [-19.45, 29.8167],
+  Masvingo: [-20.0637, 30.8277],
+  Kwekwe: [-18.9281, 29.8149],
+  Kadoma: [-18.3333, 29.9167],
+  Chinhoyi: [-17.3667, 30.2],
+  Marondera: [-18.1853, 31.5519],
+  Bindura: [-17.3019, 31.3306],
+  Kariba: [-16.5167, 28.8],
+  'Victoria Falls': [-17.9243, 25.8572],
+  Hwange: [-18.3645, 26.4987],
+  Zvishavane: [-20.3267, 30.0665],
+  Beitbridge: [-22.2167, 30.0],
+  Rusape: [-18.5278, 32.1284],
+};
 
-function initGoogleMap(apiKey) {
-  if (window.google?.maps) return renderGoogleMapInstance();
-  const script = document.createElement('script');
-  script.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(apiKey)}`;
-  script.async = true;
-  script.defer = true;
-  script.onload = renderGoogleMapInstance;
-  document.head.appendChild(script);
+const CORE_CORRIDOR_PINS = ['Harare', 'Bulawayo', 'Gweru', 'Mutare', 'Masvingo', 'Kadoma', 'Kwekwe', 'Kariba', 'Victoria Falls', 'Beitbridge'];
+let leafletMap = null;
+let leafletRouteLayer = null;
+
+function initLeafletMap() {
+  if (leafletMap) return;
+  const canvas = $('#leaflet-map-canvas');
+  const svg = $('#schematic-map-svg');
+  if (!canvas || !window.L) {
+    if (canvas) canvas.hidden = true;
+    if (svg) svg.hidden = false;
+    $('#map-mode-badge').textContent = 'Schematic Corridor Map · Offline Fallback';
+    return;
+  }
+
+  canvas.hidden = false;
+  if (svg) svg.hidden = true;
+  $('#map-mode-badge').textContent = 'OpenStreetMap · Corridor Map';
+
+  leafletMap = window.L.map(canvas, {
+    center: [-19.0154, 29.1549],
+    zoom: 6,
+    minZoom: 5,
+    maxZoom: 14,
+    zoomControl: false,
+    attributionControl: true,
+  });
+
+  window.L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    attribution: '&copy; OpenStreetMap contributors',
+    maxZoom: 18,
+  }).addTo(leafletMap);
+
+  CORE_CORRIDOR_PINS.forEach((town) => {
+    const coords = ZIMBABWE_TOWN_COORDS[town];
+    if (!coords) return;
+    const isHub = ['Harare', 'Bulawayo', 'Gweru'].includes(town);
+    const marker = window.L.circleMarker(coords, {
+      radius: isHub ? 7 : 5.5,
+      color: isHub ? '#dfc08a' : '#c9a96e',
+      weight: 2,
+      fillColor: isHub ? '#34c76a' : '#c9a96e',
+      fillOpacity: 0.9,
+    }).addTo(leafletMap);
+
+    marker.bindTooltip(town, {
+      permanent: true,
+      direction: 'top',
+      offset: [0, -6],
+      className: 'rr-town-label',
+    });
+
+    marker.on('click', () => {
+      const next = state.searchQuery.trim().toLowerCase() === town.toLowerCase() ? '' : town;
+      applyCorridorFilter(next);
+    });
+  });
+
+  leafletRouteLayer = window.L.layerGroup().addTo(leafletMap);
+  const selected = state.trips.find((t) => t.id === state.selectedTripId);
+  if (selected) updateLeafletTripRoute(selected);
 }
 
-function renderGoogleMapInstance() {
-  const canvas = $('#google-map-canvas');
-  const svg = $('#schematic-map-svg');
-  if (!canvas || !window.google?.maps) return;
-  canvas.hidden = false;
-  if (svg) svg.style.display = 'none';
-  $('#map-mode-badge').textContent = 'Google Maps · Zimbabwe';
+function updateLeafletTripRoute(trip) {
+  if (!leafletMap || !leafletRouteLayer || !trip) return;
+  leafletRouteLayer.clearLayers();
 
-  googleMapInstance = new window.google.maps.Map(canvas, {
-    center: { lat: -19.0154, lng: 29.1549 },
-    zoom: 6,
-    disableDefaultUI: true,
-    zoomControl: true,
-    styles: [
-      { elementType: 'geometry', stylers: [{ color: '#111116' }] },
-      { elementType: 'labels.text.fill', stylers: [{ color: '#9b9baa' }] },
-      { elementType: 'labels.text.stroke', stylers: [{ color: '#0a0a0d' }] },
-      { featureType: 'road', elementType: 'geometry', stylers: [{ color: '#24242f' }] },
-      { featureType: 'water', elementType: 'geometry', stylers: [{ color: '#080809' }] },
-    ],
-  });
-  googleDirectionsRenderer = new window.google.maps.DirectionsRenderer({
-    map: googleMapInstance,
-    polylineOptions: { strokeColor: '#C9A96E', strokeWeight: 4 },
+  const towns = [trip.origin, ...(trip.stops || []), trip.destination];
+  const points = towns.map((t) => ZIMBABWE_TOWN_COORDS[t]).filter(Boolean);
+  if (points.length < 2) return;
+
+  const isLight = document.documentElement.getAttribute('data-theme') === 'light';
+  const lineColor = isLight ? '#9e7c44' : '#dfc08a';
+
+  window.L.polyline(points, {
+    color: lineColor,
+    weight: 4,
+    opacity: 0.9,
+    dashArray: '8 6',
+  }).addTo(leafletRouteLayer);
+
+  const isMobile = window.innerWidth <= 900;
+  leafletMap.fitBounds(window.L.latLngBounds(points), {
+    paddingTopLeft: isMobile ? [20, 20] : [300, 60],
+    paddingBottomRight: isMobile ? [20, 20] : [300, 40],
+    maxZoom: 8,
   });
 }
 
@@ -585,16 +657,28 @@ function applyMapTransform() {
 }
 
 $('#map-zoom-in')?.addEventListener('click', () => {
+  if (leafletMap) {
+    leafletMap.zoomIn();
+    return;
+  }
   mapView.scale = Math.min(2.2, Number((mapView.scale + 0.25).toFixed(2)));
   applyMapTransform();
 });
 
 $('#map-zoom-out')?.addEventListener('click', () => {
+  if (leafletMap) {
+    leafletMap.zoomOut();
+    return;
+  }
   mapView.scale = Math.max(0.85, Number((mapView.scale - 0.25).toFixed(2)));
   applyMapTransform();
 });
 
 $('#map-reset-view')?.addEventListener('click', () => {
+  if (leafletMap) {
+    leafletMap.setView([-19.0154, 29.1549], 6);
+    return;
+  }
   mapView.scale = 1;
   mapView.x = 0;
   mapView.y = 0;
@@ -1223,6 +1307,10 @@ function applyTheme(theme) {
       ? `${MOON_ICON_SVG}<span>Dark</span>`
       : `${SUN_ICON_SVG}<span>Light</span>`;
     btn.setAttribute('aria-pressed', String(next === 'light'));
+  }
+  const selected = state.trips.find((t) => t.id === state.selectedTripId);
+  if (selected && typeof updateLeafletTripRoute === 'function') {
+    updateLeafletTripRoute(selected);
   }
 }
 
