@@ -2345,17 +2345,21 @@ async function loadRouteWeatherPreview(pickupTown, destinationTown, travelDate =
         return `<div class="request-item"><strong>${escapeHtml(w?.town || 'Town')}</strong><p class="small muted">${escapeHtml(msg)}</p></div>`;
       }
       const td = w.travelDayForecast;
-      const daysHtml = (w.forecastDays || []).slice(0, 7).map((d) =>
-        `<span class="badge badge-neutral">${escapeHtml(d.date.slice(5))}: ${escapeHtml(d.tempMinC)}–${escapeHtml(d.tempMaxC)}°C (${escapeHtml(d.rainProbabilityPct ?? 0)}% rain)</span>`
-      ).join(' ');
+      const daysHtml = (w.forecastDays || []).slice(0, 7).map((d) => `
+        <div class="weather-day-cell">
+          <span class="weather-day-date">${escapeHtml(d.date.slice(5))}</span>
+          <strong class="weather-day-temp">${escapeHtml(d.tempMinC)}–${escapeHtml(d.tempMaxC)}°</strong>
+          <span class="weather-day-rain">${escapeHtml(d.rainProbabilityPct ?? 0)}% rain</span>
+        </div>
+      `).join('');
       return `
-        <div class="request-item">
+        <div class="weather-town-card">
           <div class="card-top-row">
             <strong>${escapeHtml(w.town)} · ${escapeHtml(w.current?.condition || 'Forecast')} (${escapeHtml(w.current?.temperatureC ?? '—')}°C)</strong>
             <span class="badge badge-neutral">${escapeHtml(td ? td.rainRisk : '7-day forecast')}</span>
           </div>
-          ${td ? `<p class="small">Planned travel day (${escapeHtml(td.date)}): ${escapeHtml(td.condition)}, ${escapeHtml(td.rainProbabilityPct ?? 0)}% rain risk (${escapeHtml(td.precipitationMm ?? 0)} mm).</p>` : ''}
-          <div style="display:flex; flex-wrap:wrap; gap:0.3rem; margin-top:0.35rem;">${daysHtml}</div>
+          ${td ? `<p class="small muted" style="margin:0.2rem 0 0;">Planned travel day (${escapeHtml(td.date)}): ${escapeHtml(td.condition)}, ${escapeHtml(td.rainProbabilityPct ?? 0)}% rain risk (${escapeHtml(td.precipitationMm ?? 0)} mm).</p>` : ''}
+          <div class="weather-days-grid">${daysHtml}</div>
         </div>
       `;
     };

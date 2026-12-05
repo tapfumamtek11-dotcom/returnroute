@@ -1812,6 +1812,74 @@ html:not([data-theme="light"]) .leaflet-tile-pane {
   min-height: 0;
 }
 
+.globe-weather-panel {
+  padding: 1.15rem 1.25rem;
+}
+
+.weather-towns-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+  margin-top: 0.35rem;
+}
+
+.weather-town-card {
+  background: var(--clr-dark-0);
+  border: 1px solid var(--neu-edge);
+  box-shadow: var(--neu-inset);
+  border-radius: 13px;
+  padding: 0.9rem 1rem;
+}
+
+.weather-days-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 0.4rem;
+  margin-top: 0.65rem;
+}
+
+.weather-day-cell {
+  background: var(--clr-dark-1);
+  border: 1px solid var(--neu-edge);
+  border-radius: 10px;
+  padding: 0.45rem 0.3rem;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+.weather-day-date {
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: var(--clr-text-3);
+}
+
+.weather-day-temp {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--clr-text-1);
+  font-variant-numeric: tabular-nums;
+}
+
+.weather-day-rain {
+  font-size: 0.66rem;
+  color: var(--clr-accent);
+  font-weight: 600;
+}
+
+@media (max-width: 1120px) {
+  .weather-towns-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 600px) {
+  .weather-days-grid {
+    grid-template-columns: repeat(auto-fit, minmax(72px, 1fr));
+  }
+}
+
 @media (max-width: 900px) {
   .globe-stage {
     height: auto;

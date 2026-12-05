@@ -445,20 +445,23 @@
                   Send Item on This Route →
                 </button>
               </aside>
-
-              <!-- Bottom-Right Card: 7-Day Route Weather (Open-Meteo) -->
-              <aside class="globe-card globe-card-br" aria-label="7-Day Route Weather">
-                <div class="card-top-row">
-                  <span class="roster-title" data-i18n="exp_weather">7-Day Route Weather</span>
-                  <span class="badge badge-neutral">Africa/Harare</span>
-                </div>
-                <div id="tracking-weather-body" class="stack-list globe-weather-scroll">
-                  <p class="muted small">Select a trip for Open-Meteo 7-day rain risk.</p>
-                </div>
-                <p class="field-hint mt-sm">By <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Open-Meteo.com</a> (CC BY 4.0) · Forecast</p>
-              </aside>
             </div>
           </div>
+
+          <!-- Full-Width 7-Day Route Weather Panel (Open-Meteo) -->
+          <section class="card neu-tile globe-weather-panel mt-md" aria-label="7-Day Route Weather">
+            <div class="card-top-row">
+              <div>
+                <span class="ov-tile-kicker">Open-Meteo Forecast</span>
+                <h2 class="roster-title" data-i18n="exp_weather" style="margin:0;">7-Day Route Weather</h2>
+              </div>
+              <span class="badge badge-neutral">Africa/Harare</span>
+            </div>
+            <div id="tracking-weather-body" class="weather-towns-grid">
+              <p class="muted small">Select a trip for Open-Meteo 7-day rain risk.</p>
+            </div>
+            <p class="field-hint mt-sm">By <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Open-Meteo.com</a> (CC BY 4.0) · Forecast</p>
+          </section>
         </section>
 
         <!-- ==================== SENDER VIEW (Focused Stepper + Clean Tabbed Workspace) ==================== -->
