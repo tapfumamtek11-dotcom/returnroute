@@ -321,13 +321,13 @@ test('API end-to-end: auth register/login, trip creation, assess, booking, and o
   const createdTripAfter = tripsAfterCancel.body.trips.find((t) => t.id === tripCreate.body.trip.id);
   assert.equal(createdTripAfter.availableCapacityKg, 300);
 
-  // Maps route endpoint returns clean schematic mode when unconfigured
+  // Maps route endpoint returns honest unavailable mode when ORS/Maps keys are unconfigured
   const mapRes = await invokeApp(app, {
     method: 'GET',
     url: '/api/maps/route?origin=Harare&destination=Bulawayo',
   });
   assert.equal(mapRes.status, 200);
-  assert.equal(mapRes.body.mode, 'schematic');
+  assert.equal(mapRes.body.mode, 'unavailable');
 
   // Leave local store clean (empty) after test run
   await invokeApp(app, { method: 'POST', url: '/api/demo/reset', body: { empty: true } });
@@ -843,4 +843,408 @@ test('Stage 12 edge cases: invalid status transitions, cross-operator isolation,
     body: { status: 'cancelled' },
   });
   assert.equal(invalidCancel.status, 400);
+});
+
+test('Stage C-D: driver discovery metadata, scoped booking messages, counter-offer accept & price lock', async () => {
+  const app = createApp();
+  await invokeApp(app, { method: 'POST', url: '/api/demo/reset', body: {} });
+
+  const senderLogin = await invokeApp(app, {
+    method: 'POST',
+    url: '/api/auth/login',
+    body: { email: 'demo-sender@returnroute.demo', password: 'demo1234' },
+  });
+  const opLogin = await invokeApp(app, {
+    method: 'POST',
+    url: '/api/auth/login',
+    body: { email: 'demo-operator@returnroute.demo', password: 'demo1234' },
+  });
+  const outsiderReg = await invokeApp(app, {
+    method: 'POST',
+    url: '/api/auth/register',
+    body: { name: 'Outsider', email: 'outsider@returnroute.co.zw', password: 'password123', role: 'sender' },
+  });
+
+  // Stage C: assess returns driverProfile with verified fields & real completedDeliveries count
+  const assessRes = await invokeApp(app, {
+    method: 'POST',
+    url: '/api/assess',
+    body: {
+      pickupTown: 'Harare',
+      destinationTown: 'Gweru',
+      description: 'Solar inverter box',
+      weightKg: 15,
+    },
+  });
+  assert.equal(assessRes.status, 200);
+  assert.ok(assessRes.body.matches[0].driverProfile);
+  assert.equal(typeof assessRes.body.matches[0].driverProfile.completedDeliveries, 'number');
+
+  // Stage D: outsider cannot read or post messages on req-demo-201 (403)
+  const outsiderRead = await invokeApp(app, {
+    method: 'GET',
+    url: '/api/requests/req-demo-201/messages',
+    headers: { Authorization: `Bearer ${outsiderReg.body.token}` },
+  });
+  assert.equal(outsiderRead.status, 403);
+
+  // Sender sends a text message
+  const msgRes = await invokeApp(app, {
+    method: 'POST',
+    url: '/api/requests/req-demo-201/messages',
+    headers: { Authorization: `Bearer ${senderLogin.body.token}` },
+    body: { messageType: 'text', body: 'Can you pick up from Msasa at 06:30?' },
+  });
+  assert.equal(msgRes.status, 201);
+  assert.equal(msgRes.body.message.senderRole, 'sender');
+
+  // Sender cannot submit an operator counter-offer (403)
+  const senderOffer = await invokeApp(app, {
+    method: 'POST',
+    url: '/api/requests/req-demo-201/messages',
+    headers: { Authorization: `Bearer ${senderLogin.body.token}` },
+    body: { messageType: 'offer', body: 'Counter', offerAmountUsd: 18 },
+  });
+  assert.equal(senderOffer.status, 403);
+
+  // Operator submits a counter-offer
+  const opOffer = await invokeApp(app, {
+    method: 'POST',
+    url: '/api/requests/req-demo-201/messages',
+    headers: { Authorization: `Bearer ${opLogin.body.token}` },
+    body: { messageType: 'offer', body: 'Door pickup included', offerAmountUsd: 32, offerTerms: 'Door pickup' },
+  });
+  assert.equal(opOffer.status, 201);
+  const offerId = opOffer.body.message.id;
+
+  // Operator cannot accept own offer (403)
+  const opAccept = await invokeApp(app, {
+    method: 'PATCH',
+    url: `/api/requests/req-demo-201/offers/${offerId}`,
+    headers: { Authorization: `Bearer ${opLogin.body.token}` },
+    body: { action: 'accept' },
+  });
+  assert.equal(opAccept.status, 403);
+
+  // Sender accepts offer -> price locked on booking
+  const senderAccept = await invokeApp(app, {
+    method: 'PATCH',
+    url: `/api/requests/req-demo-201/offers/${offerId}`,
+    headers: { Authorization: `Bearer ${senderLogin.body.token}` },
+    body: { action: 'accept' },
+  });
+  assert.equal(senderAccept.status, 200);
+  assert.equal(senderAccept.body.updatedRequest.agreedPriceUsd, 32);
+
+  // Subsequent offer blocked once price is locked (409)
+  const lockedOffer = await invokeApp(app, {
+    method: 'POST',
+    url: '/api/requests/req-demo-201/messages',
+    headers: { Authorization: `Bearer ${opLogin.body.token}` },
+    body: { messageType: 'offer', body: 'Higher quote', offerAmountUsd: 40 },
+  });
+  assert.equal(lockedOffer.status, 409);
+
+  // Sanitized booking in GET /messages preserves agreedPriceUsd
+  const threadRes = await invokeApp(app, {
+    method: 'GET',
+    url: '/api/requests/req-demo-201/messages',
+    headers: { Authorization: `Bearer ${senderLogin.body.token}` },
+  });
+  assert.equal(threadRes.status, 200);
+  assert.equal(threadRes.body.booking.agreedPriceUsd, 32);
+});
+
+test('Stage E: honest ORS unavailable state, weather validation, consent-based GPS privacy & Almost Here threshold', async () => {
+  const app = createApp();
+  await invokeApp(app, { method: 'POST', url: '/api/demo/reset', body: {} });
+
+  // Without OPENROUTESERVICE_API_KEY, /api/maps/route returns honest unavailable state
+  const routeRes = await invokeApp(app, {
+    method: 'GET',
+    url: '/api/maps/route?origin=Harare&destination=Gweru',
+  });
+  assert.equal(routeRes.status, 200);
+  assert.equal(routeRes.body.mode, 'unavailable');
+  assert.equal(routeRes.body.geometry, null);
+
+  // Weather endpoint validates missing town
+  const badWeather = await invokeApp(app, { method: 'GET', url: '/api/weather' });
+  assert.equal(badWeather.status, 400);
+
+  const senderLogin = await invokeApp(app, {
+    method: 'POST',
+    url: '/api/auth/login',
+    body: { email: 'demo-sender@returnroute.demo', password: 'demo1234' },
+  });
+  const opLogin = await invokeApp(app, {
+    method: 'POST',
+    url: '/api/auth/login',
+    body: { email: 'demo-operator@returnroute.demo', password: 'demo1234' },
+  });
+  const outsiderReg = await invokeApp(app, {
+    method: 'POST',
+    url: '/api/auth/register',
+    body: { name: 'Spy', email: 'spy@returnroute.co.zw', password: 'password123', role: 'sender' },
+  });
+
+  // Outsider blocked from tracking (403)
+  const spyTrack = await invokeApp(app, {
+    method: 'GET',
+    url: '/api/requests/req-demo-201/tracking',
+    headers: { Authorization: `Bearer ${outsiderReg.body.token}` },
+  });
+  assert.equal(spyTrack.status, 403);
+
+  // Sender cannot push driver location (403)
+  const senderLoc = await invokeApp(app, {
+    method: 'POST',
+    url: '/api/requests/req-demo-201/location',
+    headers: { Authorization: `Bearer ${senderLogin.body.token}` },
+    body: { sharingEnabled: true, lat: -19.45, lng: 29.8167 },
+  });
+  assert.equal(senderLoc.status, 403);
+
+  // Move req-demo-201 to in_transit
+  await invokeApp(app, {
+    method: 'PATCH',
+    url: '/api/requests/req-demo-201/status',
+    headers: { Authorization: `Bearer ${opLogin.body.token}` },
+    body: { status: 'accepted' },
+  });
+  await invokeApp(app, {
+    method: 'PATCH',
+    url: '/api/requests/req-demo-201/status',
+    headers: { Authorization: `Bearer ${opLogin.body.token}` },
+    body: { status: 'in_transit' },
+  });
+
+  // Operator shares location within 15 km of Gweru (-19.45, 29.8167) -> triggers idempotent "Almost here"
+  const loc1 = await invokeApp(app, {
+    method: 'POST',
+    url: '/api/requests/req-demo-201/location',
+    headers: { Authorization: `Bearer ${opLogin.body.token}` },
+    body: { sharingEnabled: true, lat: -19.46, lng: 29.82, speedKmh: 72, completedStops: ['Kadoma', 'Kwekwe'] },
+  });
+  assert.equal(loc1.status, 200);
+  assert.equal(loc1.body.almostHereTriggered, true);
+
+  // Second update within 15 km does NOT duplicate Almost Here notification
+  const loc2 = await invokeApp(app, {
+    method: 'POST',
+    url: '/api/requests/req-demo-201/location',
+    headers: { Authorization: `Bearer ${opLogin.body.token}` },
+    body: { sharingEnabled: true, lat: -19.452, lng: 29.818, speedKmh: 65 },
+  });
+  assert.equal(loc2.status, 200);
+  assert.equal(loc2.body.almostHereTriggered, false);
+
+  // Sender can see live location while sharingEnabled=true
+  const trackLive = await invokeApp(app, {
+    method: 'GET',
+    url: '/api/requests/req-demo-201/tracking',
+    headers: { Authorization: `Bearer ${senderLogin.body.token}` },
+  });
+  assert.equal(trackLive.status, 200);
+  assert.equal(trackLive.body.tracking.sharingEnabled, true);
+  assert.ok(trackLive.body.tracking.liveLocation);
+  assert.deepEqual(trackLive.body.tracking.completedStops, ['Kadoma', 'Kwekwe']);
+
+  // Delivery stops location sharing automatically
+  await invokeApp(app, {
+    method: 'PATCH',
+    url: '/api/requests/req-demo-201/status',
+    headers: { Authorization: `Bearer ${senderLogin.body.token}` },
+    body: { status: 'delivered' },
+  });
+  const trackDone = await invokeApp(app, {
+    method: 'GET',
+    url: '/api/requests/req-demo-201/tracking',
+    headers: { Authorization: `Bearer ${senderLogin.body.token}` },
+  });
+  assert.equal(trackDone.status, 200);
+  assert.equal(trackDone.body.tracking.sharingEnabled, false);
+  assert.equal(trackDone.body.tracking.liveLocation, null);
+});
+
+test('Stage F-G: account profile update (no empty overwrites), Shona & 10-language validation, and self-service deletion', async () => {
+  const app = createApp();
+  await invokeApp(app, { method: 'POST', url: '/api/demo/reset', body: {} });
+
+  const reg = await invokeApp(app, {
+    method: 'POST',
+    url: '/api/auth/register',
+    body: {
+      name: 'Rudo M.',
+      email: 'rudo@returnroute.co.zw',
+      password: 'password123',
+      role: 'sender',
+    },
+  });
+  assert.equal(reg.status, 201);
+  const token = reg.body.token;
+
+  // Save initial profile with Shona ('sn') and private phone
+  const patch1 = await invokeApp(app, {
+    method: 'PATCH',
+    url: '/api/account/profile',
+    headers: { Authorization: `Bearer ${token}` },
+    body: {
+      displayName: 'Rudo Moyo',
+      phone: '+263771234567',
+      preferredLanguage: 'sn',
+      savedAreas: [{ label: 'Primary', town: 'Harare', area: 'Msasa' }],
+    },
+  });
+  assert.equal(patch1.status, 200);
+  assert.equal(patch1.body.profile.preferredLanguage, 'sn');
+  assert.equal(patch1.body.profile.phone, '+263771234567');
+
+  // Empty phone / omitted displayName must NOT overwrite saved values
+  const patch2 = await invokeApp(app, {
+    method: 'PATCH',
+    url: '/api/account/profile',
+    headers: { Authorization: `Bearer ${token}` },
+    body: { phone: '', notifyEmail: true },
+  });
+  assert.equal(patch2.status, 200);
+  assert.equal(patch2.body.profile.phone, '+263771234567');
+  assert.equal(patch2.body.profile.displayName, 'Rudo Moyo');
+  assert.equal(patch2.body.profile.notifyEmail, true);
+
+  // Unsupported language code rejected (400)
+  const badLang = await invokeApp(app, {
+    method: 'PATCH',
+    url: '/api/account/profile',
+    headers: { Authorization: `Bearer ${token}` },
+    body: { preferredLanguage: 'xx' },
+  });
+  assert.equal(badLang.status, 400);
+
+  // Self-service account deletion removes user
+  const delRes = await invokeApp(app, {
+    method: 'DELETE',
+    url: '/api/account',
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  assert.equal(delRes.status, 200);
+  assert.equal(delRes.body.deleted, true);
+
+  const loginAfter = await invokeApp(app, {
+    method: 'POST',
+    url: '/api/auth/login',
+    body: { email: 'rudo@returnroute.co.zw', password: 'password123' },
+  });
+  assert.equal(loginAfter.status, 401);
+});
+
+test('Stage H: AI image-assisted parcel suggestions, invalid file rejection, unclear photo handling, and live auth guard', async () => {
+  const app = createApp();
+
+  // Spoofed/unsupported photo rejected (400)
+  const badFile = await invokeApp(app, {
+    method: 'POST',
+    url: '/api/assess/image-suggest',
+    body: { photoDataUrl: 'data:image/png;base64,SGVsbG8gd29ybGQ=' },
+  });
+  assert.equal(badFile.status, 400);
+
+  // Missing photo returns tooUnclear=true manual fallback
+  const emptyRes = await invokeApp(app, {
+    method: 'POST',
+    url: '/api/assess/image-suggest',
+    body: {},
+  });
+  assert.equal(emptyRes.status, 200);
+  assert.equal(emptyRes.body.isSuggestion, true);
+  assert.equal(emptyRes.body.suggestion.tooUnclear, true);
+
+  // Valid PNG returns editable suggestion with disclaimer (never infers weight/dimensions)
+  const validRes = await invokeApp(app, {
+    method: 'POST',
+    url: '/api/assess/image-suggest',
+    body: { photoDataUrl: 'data:image/png;base64,iVBORw0KGgo=' },
+  });
+  assert.equal(validRes.status, 200);
+  assert.equal(validRes.body.isSuggestion, true);
+  assert.ok(validRes.body.disclaimer.includes('never infer exact weight'));
+  assert.equal(validRes.body.suggestion.weightKg, undefined);
+  assert.equal(validRes.body.suggestion.dimensions, undefined);
+
+  // Live CAIMEX mode requires authentication (401)
+  const prevUrl = process.env.CAIMEX_API_URL;
+  const prevKey = process.env.CAIMEX_API_KEY;
+  const prevModel = process.env.CAIMEX_MODEL;
+  process.env.CAIMEX_API_URL = 'https://caimex.invalid/v1/chat/completions';
+  process.env.CAIMEX_API_KEY = 'test-key';
+  process.env.CAIMEX_MODEL = 'caimex-test';
+  try {
+    const unauth = await invokeApp(app, {
+      method: 'POST',
+      url: '/api/assess/image-suggest',
+      body: { photoDataUrl: 'data:image/png;base64,iVBORw0KGgo=' },
+    });
+    assert.equal(unauth.status, 401);
+  } finally {
+    if (prevUrl === undefined) delete process.env.CAIMEX_API_URL;
+    else process.env.CAIMEX_API_URL = prevUrl;
+    if (prevKey === undefined) delete process.env.CAIMEX_API_KEY;
+    else process.env.CAIMEX_API_KEY = prevKey;
+    if (prevModel === undefined) delete process.env.CAIMEX_MODEL;
+    else process.env.CAIMEX_MODEL = prevModel;
+  }
+});
+
+test('Present mode: defaults to OFF blocking non-CAIMEX external APIs, unlocks with 4545', async () => {
+  const app = createApp();
+  const healthOff = await invokeApp(app, { method: 'GET', url: '/api/health' });
+  assert.equal(healthOff.status, 200);
+  assert.equal(healthOff.body.presentMode, false);
+
+  const weatherOff = await invokeApp(app, { method: 'GET', url: '/api/weather?town=Harare' });
+  assert.equal(weatherOff.status, 200);
+  assert.equal(weatherOff.body.available, false);
+  assert.equal(weatherOff.body.mode, 'disabled');
+
+  const routeOff = await invokeApp(app, { method: 'GET', url: '/api/maps/route?origin=Harare&destination=Bulawayo' });
+  assert.equal(routeOff.status, 200);
+  assert.equal(routeOff.body.mode, 'unavailable');
+  assert.equal(routeOff.body.status, 'PRESENT_OFF');
+
+  const placeOff = await invokeApp(app, { method: 'GET', url: '/api/places/search?q=Harare' });
+  assert.equal(placeOff.status, 200);
+  assert.equal(placeOff.body.available, false);
+  assert.equal(placeOff.body.mode, 'disabled');
+
+  // Wrong code rejected
+  const badCode = await invokeApp(app, {
+    method: 'POST',
+    url: '/api/presenter/present',
+    body: { enabled: true, code: '0000' },
+  });
+  assert.equal(badCode.status, 403);
+
+  // Valid presenter code 4545 enables Present mode
+  const onRes = await invokeApp(app, {
+    method: 'POST',
+    url: '/api/presenter/present',
+    body: { enabled: true, code: '4545' },
+  });
+  assert.equal(onRes.status, 200);
+  assert.equal(onRes.body.presentMode, true);
+
+  // Built-in place lookup works immediately without external call
+  const placeOn = await invokeApp(app, { method: 'GET', url: '/api/places/search?q=Harare' });
+  assert.equal(placeOn.status, 200);
+  assert.equal(placeOn.body.available, true);
+  assert.equal(placeOn.body.result.name, 'Harare');
+
+  // Toggle back OFF
+  const offRes = await invokeApp(app, {
+    method: 'POST',
+    url: '/api/presenter/present',
+    body: { enabled: false, code: '4545' },
+  });
+  assert.equal(offRes.status, 200);
+  assert.equal(offRes.body.presentMode, false);
 });
