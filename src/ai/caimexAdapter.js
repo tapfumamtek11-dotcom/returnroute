@@ -250,3 +250,110 @@ export async function assessCargo(rawInput) {
     caimexError: lastError?.message || 'Unknown CAIMEX error',
   };
 }
+
+export const ImageSuggestionSchema = z.object({
+  suggestedCategory: z.string().min(2).max(80),
+  suggestedPackaging: z.string().min(2).max(120),
+  suggestedDescription: z.string().min(4).max(400),
+  uncertainConcerns: z.array(z.string()).max(6).default([]),
+  tooUnclear: z.boolean().default(false),
+});
+
+export async function suggestCargoFromImage({ photoDataUrl, currentDescription = '' } = {}) {
+  const disclaimer =
+    'AI suggestions are editable and never infer exact weight, dimensions, internal contents, or prohibited-item clearance.';
+  if (!photoDataUrl) {
+    return {
+      source: 'manual',
+      badge: 'No photo provided',
+      isSuggestion: true,
+      disclaimer,
+      suggestion: {
+        suggestedCategory: 'Documents & Parcels',
+        suggestedPackaging: 'Please enter packaging type manually',
+        suggestedDescription: currentDescription || '',
+        uncertainConcerns: ['No photo supplied — manual entry required.'],
+        tooUnclear: true,
+      },
+    };
+  }
+
+  const config = getConfig();
+  if (!config.caimex.configured) {
+    return {
+      source: 'demo',
+      badge: 'Demo AI Suggestion (CAIMEX Unconfigured)',
+      isSuggestion: true,
+      disclaimer,
+      suggestion: {
+        suggestedCategory: 'Household Goods',
+        suggestedPackaging: 'Boxed / wrapped parcel (verify packaging before handover)',
+        suggestedDescription: currentDescription || 'Boxed parcel from uploaded photo — please confirm contents and exact weight.',
+        uncertainConcerns: [
+          'Uncertain: internal contents, exact weight, and dimensions cannot be determined from a photo.',
+        ],
+        tooUnclear: false,
+      },
+    };
+  }
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), config.caimex.timeoutMs);
+  try {
+    const res = await fetch(config.caimex.apiUrl, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${config.caimex.apiKey}`,
+      },
+      body: JSON.stringify({
+        model: config.caimex.model,
+        temperature: 0.1,
+        response_format: { type: 'json_object' },
+        messages: [
+          {
+            role: 'system',
+            content:
+              'Return JSON only with keys suggestedCategory, suggestedPackaging, suggestedDescription, uncertainConcerns (array), tooUnclear (boolean). Never infer exact weight, exact dimensions, internal contents, value, or prohibited-item clearance.',
+          },
+          {
+            role: 'user',
+            content: [
+              { type: 'text', text: `Suggest visible parcel attributes. User note: ${String(currentDescription).slice(0, 200)}` },
+              { type: 'image_url', image_url: { url: photoDataUrl } },
+            ],
+          },
+        ],
+      }),
+      signal: controller.signal,
+    });
+    clearTimeout(timer);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const json = await res.json();
+    const parsed = ImageSuggestionSchema.safeParse(JSON.parse(json?.choices?.[0]?.message?.content || '{}'));
+    if (!parsed.success) throw new Error('Invalid AI suggestion schema');
+    return {
+      source: 'caimex',
+      badge: `AI Suggestion (${config.caimex.model})`,
+      isSuggestion: true,
+      disclaimer,
+      suggestion: parsed.data,
+    };
+  } catch (err) {
+    clearTimeout(timer);
+    return {
+      source: 'demo_fallback',
+      badge: 'Fallback Suggestion (AI Unavailable)',
+      isSuggestion: true,
+      disclaimer,
+      error: err.name === 'AbortError' ? 'AI image suggestion timed out.' : err.message,
+      suggestion: {
+        suggestedCategory: 'Household Goods',
+        suggestedPackaging: 'Standard parcel — verify manually',
+        suggestedDescription: currentDescription || 'Parcel from photo — please review and edit description.',
+        uncertainConcerns: ['AI image analysis unavailable; please enter and confirm parcel details manually.'],
+        tooUnclear: true,
+      },
+    };
+  }
+}
