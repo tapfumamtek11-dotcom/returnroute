@@ -8,6 +8,7 @@ const DATA_DIR = path.resolve(process.cwd(), 'data');
 const STORE_PATH = path.join(DATA_DIR, 'store.json');
 
 let memoryStore = null;
+let warnedReadOnlyFs = false;
 
 function createEmptyStore() {
   return { users: [], trips: [], requests: [], concerns: [] };
@@ -44,8 +45,12 @@ function saveLocalStore(store) {
       fs.mkdirSync(DATA_DIR, { recursive: true });
     }
     fs.writeFileSync(STORE_PATH, JSON.stringify(store, null, 2), 'utf8');
-  } catch {
+  } catch (err) {
     // On read-only serverless filesystems (e.g., Vercel), keep in-memory state gracefully
+    if (!warnedReadOnlyFs) {
+      warnedReadOnlyFs = true;
+      console.warn('Local store disk persistence unavailable; using in-memory store:', err.message);
+    }
   }
 }
 
@@ -114,6 +119,9 @@ function mapRequestRow(r) {
     assessmentBadge: r.assessment_badge,
     assessmentSummary: r.assessment_summary,
     senderConfirmedAssessment: Boolean(r.sender_confirmed_assessment),
+    indicativeEstimateUsd: r.indicative_estimate_usd !== null && r.indicative_estimate_usd !== undefined
+      ? Number(r.indicative_estimate_usd)
+      : null,
     handoverNote: r.handover_note || '',
     status: r.status,
     isDemo: Boolean(r.is_demo),
@@ -163,6 +171,7 @@ export async function createTrip(tripInput) {
       method: 'POST',
       body: {
         id: newTrip.id,
+        operator_id: newTrip.operatorId,
         operator_name: newTrip.operatorName,
         origin: newTrip.origin,
         destination: newTrip.destination,
@@ -187,6 +196,28 @@ export async function createTrip(tripInput) {
   return newTrip;
 }
 
+export async function updateTripStatus(tripId, nextStatus) {
+  const config = getConfig();
+  if (config.supabase.configured) {
+    const rows = await supabaseFetch('trips', {
+      method: 'PATCH',
+      query: `?id=eq.${encodeURIComponent(tripId)}`,
+      body: { status: nextStatus },
+    });
+    return rows?.[0] ? mapTripRow(rows[0]) : null;
+  }
+
+  const store = loadLocalStore();
+  const idx = store.trips.findIndex((t) => t.id === tripId);
+  if (idx === -1) return null;
+  store.trips[idx] = {
+    ...store.trips[idx],
+    status: nextStatus,
+  };
+  saveLocalStore(store);
+  return store.trips[idx];
+}
+
 export async function getRequests() {
   const config = getConfig();
   if (config.supabase.configured) {
@@ -198,6 +229,41 @@ export async function getRequests() {
     }
   }
   return loadLocalStore().requests;
+}
+
+export async function uploadCargoPhoto({ photoDataUrl, ownerId }) {
+  if (!photoDataUrl) return { objectPath: null, stored: false };
+  const match = /^data:(image\/(?:jpeg|png|webp));base64,(.+)$/.exec(photoDataUrl);
+  if (!match) return { objectPath: null, stored: false };
+
+  const mime = match[1];
+  const ext = mime === 'image/png' ? 'png' : mime === 'image/webp' ? 'webp' : 'jpg';
+  const buffer = Buffer.from(match[2], 'base64');
+  const config = getConfig();
+  if (!config.supabase.configured) {
+    return { objectPath: null, stored: false };
+  }
+
+  const safeOwner = String(ownerId || 'anon').replace(/[^a-zA-Z0-9_-]/g, '');
+  const objectPath = `${safeOwner}/${Date.now()}-${crypto.randomBytes(4).toString('hex')}.${ext}`;
+  const bucket = config.supabase.storageBucket || 'cargo-photos';
+  const uploadUrl = `${config.supabase.url}/storage/v1/object/${encodeURIComponent(bucket)}/${objectPath}`;
+  const res = await fetch(uploadUrl, {
+    method: 'POST',
+    headers: {
+      apikey: config.supabase.serviceRoleKey,
+      Authorization: `Bearer ${config.supabase.serviceRoleKey}`,
+      'Content-Type': mime,
+      'x-upsert': 'false',
+    },
+    body: buffer,
+  });
+
+  if (!res.ok) {
+    const errText = await res.text().catch(() => '');
+    throw new Error(`Supabase Storage upload failed (${res.status}): ${errText.slice(0, 160)}`);
+  }
+  return { objectPath, stored: true };
 }
 
 export async function createDeliveryRequest(reqInput) {
@@ -218,7 +284,8 @@ export async function createDeliveryRequest(reqInput) {
     dimensions: reqInput.dimensions || '',
     deadline: reqInput.deadline || '',
     handlingNeeds: reqInput.handlingNeeds || [],
-    hasPhoto: Boolean(reqInput.hasPhoto),
+    hasPhoto: Boolean(reqInput.hasPhoto || reqInput.photoObjectPath),
+    photoObjectPath: reqInput.photoObjectPath || null,
     assessmentBadge: reqInput.assessmentBadge || 'Automated assessment',
     assessmentSummary: reqInput.assessmentSummary || null,
     senderConfirmedAssessment: Boolean(reqInput.senderConfirmedAssessment),
@@ -233,30 +300,59 @@ export async function createDeliveryRequest(reqInput) {
 
   const config = getConfig();
   if (config.supabase.configured) {
-    const rows = await supabaseFetch('delivery_requests', {
-      method: 'POST',
-      body: {
-        id: newReq.id,
-        trip_id: newReq.tripId,
-        pickup_town: newReq.pickupTown,
-        destination_town: newReq.destinationTown,
-        pickup_area: newReq.pickupArea,
-        destination_area: newReq.destinationArea,
-        description: newReq.description,
-        category: newReq.category,
-        weight_kg: newReq.weightKg,
-        dimensions: newReq.dimensions,
-        deadline: newReq.deadline || null,
-        handling_needs: newReq.handlingNeeds,
-        assessment_badge: newReq.assessmentBadge,
-        assessment_summary: newReq.assessmentSummary,
-        sender_confirmed_assessment: newReq.senderConfirmedAssessment,
-        handover_note: newReq.handoverNote,
-        status: newReq.status,
-        is_demo: false,
-      },
-    });
-    return rows?.[0] ? mapRequestRow(rows[0]) : newReq;
+    try {
+      const row = await supabaseFetch('rpc/create_delivery_request_atomic', {
+        method: 'POST',
+        body: {
+          p_id: newReq.id,
+          p_public_ref: newReq.publicRef,
+          p_trip_id: newReq.tripId,
+          p_sender_id: newReq.senderId,
+          p_pickup_town: newReq.pickupTown,
+          p_destination_town: newReq.destinationTown,
+          p_pickup_area: newReq.pickupArea,
+          p_destination_area: newReq.destinationArea,
+          p_description: newReq.description,
+          p_category: newReq.category,
+          p_weight_kg: newReq.weightKg,
+          p_dimensions: newReq.dimensions,
+          p_deadline: newReq.deadline || null,
+          p_handling_needs: newReq.handlingNeeds,
+          p_assessment_badge: newReq.assessmentBadge,
+          p_assessment_summary: newReq.assessmentSummary,
+          p_sender_confirmed: newReq.senderConfirmedAssessment,
+          p_indicative_estimate_usd: newReq.indicativeEstimateUsd,
+          p_handover_note: newReq.handoverNote,
+        },
+      });
+      if (row && reqInput.photoObjectPath) {
+        await supabaseFetch('delivery_requests', {
+          method: 'PATCH',
+          query: `?id=eq.${encodeURIComponent(newReq.id)}`,
+          body: { photo_object_path: reqInput.photoObjectPath },
+        }).catch(() => {});
+        row.photo_object_path = reqInput.photoObjectPath;
+      }
+      return row ? mapRequestRow(row) : newReq;
+    } catch (err) {
+      const msg = err.message || '';
+      if (msg.includes('DUPLICATE_REQUEST:')) {
+        const dupErr = new Error(msg.split('DUPLICATE_REQUEST:')[1]);
+        dupErr.statusCode = 409;
+        throw dupErr;
+      }
+      if (msg.includes('TRIP_UNAVAILABLE:')) {
+        const tripErr = new Error(msg.split('TRIP_UNAVAILABLE:')[1]);
+        tripErr.statusCode = 404;
+        throw tripErr;
+      }
+      if (msg.includes('CAPACITY_EXCEEDED:')) {
+        const capErr = new Error(msg.split('CAPACITY_EXCEEDED:')[1]);
+        capErr.statusCode = 400;
+        throw capErr;
+      }
+      throw err;
+    }
   }
 
   const store = loadLocalStore();
@@ -304,12 +400,14 @@ export async function createDeliveryRequest(reqInput) {
 export async function updateRequestStatus(requestId, nextStatus) {
   const config = getConfig();
   if (config.supabase.configured) {
-    const rows = await supabaseFetch('delivery_requests', {
-      method: 'PATCH',
-      query: `?id=eq.${encodeURIComponent(requestId)}`,
-      body: { status: nextStatus, updated_at: new Date().toISOString() },
+    const row = await supabaseFetch('rpc/update_delivery_request_status_atomic', {
+      method: 'POST',
+      body: {
+        p_request_id: requestId,
+        p_next_status: nextStatus,
+      },
     });
-    return rows?.[0] ? mapRequestRow(rows[0]) : null;
+    return row ? mapRequestRow(row) : null;
   }
 
   const store = loadLocalStore();
@@ -351,6 +449,7 @@ export async function createConcernReport(concernInput) {
       method: 'POST',
       body: {
         id: report.id,
+        reporter_id: report.reporterId || null,
         target_type: report.targetType,
         target_id: report.targetId || '',
         reason: report.reason,
@@ -367,8 +466,34 @@ export async function createConcernReport(concernInput) {
   return report;
 }
 
+export async function getConcernsByReporter(reporterId) {
+  if (!reporterId) return [];
+  const config = getConfig();
+  if (config.supabase.configured) {
+    try {
+      const rows = await supabaseFetch('concern_reports', {
+        query: `?reporter_id=eq.${encodeURIComponent(reporterId)}&order=created_at.desc`,
+      });
+      return (rows || []).map((r) => ({
+        id: r.id,
+        reporterId: r.reporter_id,
+        targetType: r.target_type,
+        targetId: r.target_id || '',
+        reason: r.reason,
+        details: r.details,
+        status: r.status,
+        createdAt: r.created_at,
+      }));
+    } catch (err) {
+      console.warn('Supabase getConcernsByReporter failed, falling back to local store:', err.message);
+    }
+  }
+  const store = loadLocalStore();
+  return (store.concerns || []).filter((c) => c.reporterId === reporterId);
+}
+
 export function resetDemoStore({ seed = true } = {}) {
-  const fresh = seed ? { users: [], ...createSeedData() } : createEmptyStore();
+  const fresh = seed ? createSeedData() : createEmptyStore();
   saveLocalStore(fresh);
   return fresh;
 }
