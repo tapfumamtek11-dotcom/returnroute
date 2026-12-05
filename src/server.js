@@ -3,10 +3,16 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
 import { getConfig } from './config.js';
-import { assessCargo, VEHICLE_TYPES } from './ai/caimexAdapter.js';
+import { assessCargo, suggestCargoFromImage, VEHICLE_TYPES } from './ai/caimexAdapter.js';
 import { CAIMEX_SYSTEM_PROMPT } from './ai/prompt.js';
 import { matchTrips } from './domain/matching.js';
 import { getRouteMetrics } from './maps/googleMapsAdapter.js';
+import {
+  geocodePlace,
+  getTownWeatherForecast,
+  haversineKm,
+  ZIMBABWE_TOWN_COORDS,
+} from './weather/openMeteoAdapter.js';
 import { createRateLimiter } from './middleware/rateLimit.js';
 import {
   RegisterSchema,
@@ -35,6 +41,14 @@ import {
   uploadCargoPhoto,
   createConcernReport,
   getConcernsByReporter,
+  getBookingMessages,
+  createBookingMessage,
+  respondToBookingOffer,
+  getBookingTracking,
+  upsertBookingTracking,
+  getUserProfile,
+  upsertUserProfile,
+  deleteUserAccount,
   resetDemoStore,
   findUserByEmail,
   createUserRecord,
@@ -136,14 +150,16 @@ export function createApp() {
     });
   }
 
+  let presentModeEnabled = false;
+
   app.use((req, res, next) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('X-Frame-Options', 'DENY');
     res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
-    res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+    res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=(self)');
     res.setHeader(
       'Content-Security-Policy',
-      "default-src 'self'; script-src 'self' https://unpkg.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://unpkg.com; img-src 'self' data: https:; connect-src 'self' https:; font-src 'self' data: https://fonts.gstatic.com; frame-ancestors 'none'; base-uri 'self'"
+      "default-src 'self'; script-src 'self' https://unpkg.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://unpkg.com; img-src 'self' data: https: blob:; connect-src 'self' https:; font-src 'self' data: https://fonts.gstatic.com; worker-src 'self' blob:; child-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'"
     );
     if (config.nodeEnv === 'production') {
       res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
@@ -248,6 +264,7 @@ export function createApp() {
       ok: true,
       product: 'ReturnRoute',
       seedDemo: cfg.seedDemo,
+      presentMode: presentModeEnabled,
       aiMode: cfg.caimex.configured ? 'caimex' : 'demo',
       aiModel: cfg.caimex.configured ? cfg.caimex.model : null,
       dbMode: cfg.supabase.configured ? 'supabase' : 'local',
@@ -279,15 +296,94 @@ export function createApp() {
     });
   });
 
-  // Google Maps Distance Matrix proxy (24h cached)
+  // Presenter Present-Mode Toggle (gates non-CAIMEX external APIs; default OFF)
+  app.post('/api/presenter/present', (req, res) => {
+    const code = String(req.body?.code || '').trim();
+    if (code !== '4545') {
+      return res.status(403).json({ error: 'Valid presenter code is required.' });
+    }
+    presentModeEnabled = Boolean(req.body?.enabled);
+    return res.json({ ok: true, presentMode: presentModeEnabled });
+  });
+
+  // OpenRouteService (api.heigit.org) / OSRM route proxy (24h cached, gated by Present mode)
   app.get('/api/maps/route', async (req, res) => {
     const origin = String(req.query.origin || '').trim();
     const destination = String(req.query.destination || '').trim();
+    const stopsRaw = String(req.query.stops || '').trim();
+    const stops = stopsRaw ? stopsRaw.split(',').map((s) => s.trim()).filter(Boolean) : [];
+    if (!presentModeEnabled) {
+      return res.json({
+        configured: false,
+        available: false,
+        mode: 'unavailable',
+        status: 'PRESENT_OFF',
+        origin,
+        destination,
+        distanceText: null,
+        durationText: null,
+        geometry: null,
+        cached: false,
+        note: 'Live routing API is paused (Present mode is OFF).',
+      });
+    }
     try {
-      const metrics = await getRouteMetrics(origin, destination);
+      const metrics = await getRouteMetrics(origin, destination, stops);
       return res.json(metrics);
     } catch (err) {
       return safeServerError(res, err, 'Failed to fetch route metrics.');
+    }
+  });
+
+  // Open-Meteo 7-day forecast (Africa/Harare, free non-commercial, cached 30m, gated by Present mode)
+  app.get('/api/weather', async (req, res) => {
+    const town = String(req.query.town || '').trim();
+    const travelDate = String(req.query.travelDate || '').trim();
+    if (!town) {
+      return res.status(400).json({ error: 'Please provide a town name.' });
+    }
+    if (!presentModeEnabled) {
+      return res.json({
+        available: false,
+        mode: 'disabled',
+        town,
+        reason: 'Live weather API is paused (Present mode is OFF).',
+        daily: [],
+      });
+    }
+    try {
+      const forecast = await getTownWeatherForecast(town, travelDate);
+      return res.json(forecast);
+    } catch (err) {
+      return safeServerError(res, err, 'Failed to load weather forecast.');
+    }
+  });
+
+  // Open-Meteo Geocoding place lookup (gated by Present mode)
+  app.get('/api/places/search', async (req, res) => {
+    const q = String(req.query.q || '').trim();
+    if (!q) {
+      return res.status(400).json({ error: 'Please provide a place query.' });
+    }
+    if (!presentModeEnabled) {
+      return res.json({
+        available: false,
+        mode: 'disabled',
+        query: q,
+        result: null,
+        reason: 'Live place lookup API is paused (Present mode is OFF).',
+      });
+    }
+    try {
+      const result = await geocodePlace(q);
+      return res.json({
+        available: Boolean(result),
+        query: q,
+        result,
+        attribution: 'Geocoding by Open-Meteo.com',
+      });
+    } catch (err) {
+      return safeServerError(res, err, 'Failed to look up place.');
     }
   });
 
@@ -357,6 +453,26 @@ export function createApp() {
     }
   });
 
+  app.post('/api/assess/image-suggest', expensiveLimiter, async (req, res) => {
+    const cfg = getConfig();
+    if (cfg.caimex.configured && !getAuthUser(req)) {
+      return res.status(401).json({ error: 'Please sign in to run live AI image suggestions.' });
+    }
+    const photoCheck = validatePhotoDataUrl(req.body?.photoDataUrl);
+    if (!photoCheck.valid) {
+      return res.status(400).json({ error: photoCheck.error });
+    }
+    try {
+      const result = await suggestCargoFromImage({
+        photoDataUrl: req.body?.photoDataUrl,
+        currentDescription: req.body?.description || '',
+      });
+      return res.json(result);
+    } catch (err) {
+      return safeServerError(res, err, 'Image suggestion failed.');
+    }
+  });
+
   app.post('/api/assess', expensiveLimiter, async (req, res) => {
     const cfg = getConfig();
     if (cfg.caimex.configured && !getAuthUser(req)) {
@@ -370,8 +486,30 @@ export function createApp() {
 
     try {
       const assessmentResult = await assessCargo(req.body);
-      const trips = await getTrips();
-      const matches = matchTrips(trips, req.body, assessmentResult.assessment);
+      const [trips, requests] = await Promise.all([getTrips(), getRequests()]);
+      const deliveredByTripId = new Set(trips.map((t) => t.id));
+      const completedByOperator = new Map();
+      for (const r of requests) {
+        if (r.status === 'delivered' && deliveredByTripId.has(r.tripId)) {
+          const tripObj = trips.find((t) => t.id === r.tripId);
+          if (tripObj?.operatorId) {
+            completedByOperator.set(tripObj.operatorId, (completedByOperator.get(tripObj.operatorId) || 0) + 1);
+          }
+        }
+      }
+      const matches = matchTrips(trips, req.body, assessmentResult.assessment).map((m) => ({
+        ...m,
+        driverProfile: {
+          displayName: m.trip.operatorName,
+          verificationStatus: m.trip.isDemo ? 'Demo Operator · Unverified' : 'Registered Operator',
+          completedDeliveries: m.trip.operatorId ? (completedByOperator.get(m.trip.operatorId) || 0) : 0,
+          vehicleType: m.trip.vehicleType,
+          vehicleLabel: m.trip.vehicleLabel,
+          availableCapacityKg: m.trip.availableCapacityKg,
+          pickupWindow: `${m.trip.departureDate} · ${m.trip.departureWindow}`,
+          cargoRestrictions: m.trip.cargoRestrictions,
+        },
+      }));
       return res.json({
         ...assessmentResult,
         matches,
@@ -504,11 +642,352 @@ export function createApp() {
       }
 
       const updated = await updateRequestStatus(req.params.id, nextStatus);
+      if (['delivered', 'cancelled'].includes(nextStatus)) {
+        await upsertBookingTracking(req.params.id, { sharingEnabled: false }).catch(() => {});
+      }
+      await createBookingMessage({
+        requestId: req.params.id,
+        senderRole: 'system',
+        messageType: 'system',
+        body: `Booking status updated to "${nextStatus.replace('_', ' ')}".`,
+      }).catch(() => {});
       return res.json({
         request: sanitizeRequestForViewer(updated, role),
       });
     } catch (err) {
       return safeServerError(res, err, 'Failed to update status.');
+    }
+  });
+
+  app.get('/api/requests/:id/tracking', requireAuth, async (req, res) => {
+    try {
+      const [requests, trips] = await Promise.all([getRequests(), getTrips()]);
+      const current = requests.find((r) => r.id === req.params.id);
+      if (!current) return res.status(404).json({ error: 'Delivery request not found.' });
+      const trip = trips.find((t) => t.id === current.tripId);
+      const isSender = current.senderId === req.user.id;
+      const isOperator = trip && trip.operatorId === req.user.id;
+      if (!isSender && !isOperator) {
+        return res.status(403).json({ error: 'You are not authorized to view tracking for this booking.' });
+      }
+
+      const tracking = await getBookingTracking(current.id);
+      const isActive = !['delivered', 'cancelled'].includes(current.status);
+      const liveAllowed = Boolean(isActive && tracking?.sharingEnabled && tracking?.lat !== null && tracking?.lng !== null);
+      const destCoords = ZIMBABWE_TOWN_COORDS[current.destinationTown] || null;
+      const remainingKm = liveAllowed && destCoords
+        ? haversineKm(tracking.lat, tracking.lng, destCoords[0], destCoords[1])
+        : null;
+      const stale = liveAllowed && tracking.recordedAt
+        ? (Date.now() - new Date(tracking.recordedAt).getTime()) > 15 * 60 * 1000
+        : false;
+
+      const [route, pickupWeather, destinationWeather] = presentModeEnabled
+        ? await Promise.all([
+            getRouteMetrics(current.pickupTown, current.destinationTown, trip?.stops || []).catch(() => ({
+              mode: 'unavailable',
+              distanceText: null,
+              durationText: null,
+              geometry: null,
+            })),
+            getTownWeatherForecast(current.pickupTown, trip?.departureDate || '').catch(() => ({
+              available: false,
+              status: 'unavailable',
+              town: current.pickupTown,
+            })),
+            getTownWeatherForecast(current.destinationTown, trip?.departureDate || '').catch(() => ({
+              available: false,
+              status: 'unavailable',
+              town: current.destinationTown,
+            })),
+          ])
+        : [
+            {
+              mode: 'unavailable',
+              status: 'PRESENT_OFF',
+              distanceText: null,
+              durationText: null,
+              geometry: null,
+              note: 'Live routing API is paused (Present mode is OFF).',
+            },
+            {
+              available: false,
+              status: 'PRESENT_OFF',
+              town: current.pickupTown,
+              reason: 'Live weather API is paused (Present mode is OFF).',
+            },
+            {
+              available: false,
+              status: 'PRESENT_OFF',
+              town: current.destinationTown,
+              reason: 'Live weather API is paused (Present mode is OFF).',
+            },
+          ];
+
+      return res.json({
+        booking: sanitizeRequestForViewer(current, req.user.role),
+        trip: trip
+          ? {
+              id: trip.id,
+              operatorName: trip.operatorName,
+              vehicleType: trip.vehicleType,
+              vehicleLabel: trip.vehicleLabel,
+              departureDate: trip.departureDate,
+              departureWindow: trip.departureWindow,
+              plannedStops: trip.stops || [],
+            }
+          : null,
+        tracking: {
+          sharingEnabled: Boolean(isActive && tracking?.sharingEnabled),
+          liveLocation: liveAllowed
+            ? {
+                lat: tracking.lat,
+                lng: tracking.lng,
+                speedKmh: tracking.speedKmh ?? null,
+                recordedAt: tracking.recordedAt,
+                stale,
+                remainingKm,
+              }
+            : null,
+          completedStops: tracking?.completedStops || [],
+          routeChangedNote: tracking?.routeChangedNote || '',
+          approachingNotified: Boolean(tracking?.approachingNotified),
+          recordedAt: tracking?.recordedAt || null,
+        },
+        route,
+        weather: {
+          pickup: pickupWeather,
+          destination: destinationWeather,
+        },
+      });
+    } catch (err) {
+      return safeServerError(res, err, 'Failed to load tracking details.');
+    }
+  });
+
+  app.post('/api/requests/:id/location', requireAuth, expensiveLimiter, async (req, res) => {
+    const schema = z.object({
+      sharingEnabled: z.boolean(),
+      lat: z.number().min(-90).max(90).nullable().optional(),
+      lng: z.number().min(-180).max(180).nullable().optional(),
+      speedKmh: z.number().min(0).max(200).nullable().optional(),
+      completedStops: z.array(z.string().trim().max(60)).max(12).optional(),
+      routeChangedNote: z.string().trim().max(240).optional(),
+    });
+    const parsed = schema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({ error: 'Invalid location update payload.' });
+    }
+
+    try {
+      const [requests, trips] = await Promise.all([getRequests(), getTrips()]);
+      const current = requests.find((r) => r.id === req.params.id);
+      if (!current) return res.status(404).json({ error: 'Delivery request not found.' });
+      const trip = trips.find((t) => t.id === current.tripId);
+      if (!trip || trip.operatorId !== req.user.id) {
+        return res.status(403).json({ error: 'Only the assigned driver/operator can update live location.' });
+      }
+      if (['delivered', 'cancelled'].includes(current.status)) {
+        return res.status(400).json({ error: `Location sharing is disabled for ${current.status} bookings.` });
+      }
+
+      const prev = await getBookingTracking(current.id);
+      let approachingNotified = Boolean(prev?.approachingNotified);
+
+      const destCoords = ZIMBABWE_TOWN_COORDS[current.destinationTown];
+      const hasCoords = parsed.data.sharingEnabled && parsed.data.lat != null && parsed.data.lng != null;
+      const remainingKm = hasCoords && destCoords
+        ? haversineKm(parsed.data.lat, parsed.data.lng, destCoords[0], destCoords[1])
+        : null;
+
+      // "Almost here" idempotent threshold: <= 15 km from destination while in_transit
+      let almostHereTriggered = false;
+      if (!approachingNotified && current.status === 'in_transit' && remainingKm !== null && remainingKm <= 15) {
+        approachingNotified = true;
+        almostHereTriggered = true;
+        await createBookingMessage({
+          requestId: current.id,
+          senderRole: 'system',
+          messageType: 'system',
+          body: `Almost here: driver is within ${remainingKm} km of ${current.destinationTown}.`,
+        }).catch(() => {});
+      }
+
+      const saved = await upsertBookingTracking(current.id, {
+        sharingEnabled: parsed.data.sharingEnabled,
+        lat: hasCoords ? parsed.data.lat : null,
+        lng: hasCoords ? parsed.data.lng : null,
+        speedKmh: hasCoords ? (parsed.data.speedKmh ?? null) : null,
+        completedStops: parsed.data.completedStops ?? prev?.completedStops ?? [],
+        routeChangedNote: parsed.data.routeChangedNote ?? prev?.routeChangedNote ?? '',
+        approachingNotified,
+      });
+
+      return res.json({ tracking: saved, remainingKm, almostHereTriggered });
+    } catch (err) {
+      return safeServerError(res, err, 'Failed to update live location.');
+    }
+  });
+
+  app.get('/api/requests/:id/messages', requireAuth, async (req, res) => {
+    try {
+      const [requests, trips] = await Promise.all([getRequests(), getTrips()]);
+      const current = requests.find((r) => r.id === req.params.id);
+      if (!current) return res.status(404).json({ error: 'Delivery request not found.' });
+      const trip = trips.find((t) => t.id === current.tripId);
+      const isSender = current.senderId === req.user.id;
+      const isOperator = trip && trip.operatorId === req.user.id;
+      if (!isSender && !isOperator) {
+        return res.status(403).json({ error: 'You are not authorized to view this conversation.' });
+      }
+      const messages = await getBookingMessages(current.id);
+      return res.json({
+        booking: sanitizeRequestForViewer(current, req.user.role),
+        messages,
+      });
+    } catch (err) {
+      return safeServerError(res, err, 'Failed to load messages.');
+    }
+  });
+
+  app.post('/api/requests/:id/messages', requireAuth, async (req, res) => {
+    const schema = z.object({
+      messageType: z.enum(['text', 'offer']).optional().default('text'),
+      body: z.string().trim().min(1).max(600),
+      offerAmountUsd: z.number().positive().max(5000).optional(),
+      offerTerms: z.string().trim().max(240).optional().default(''),
+    });
+    const parsed = schema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({ error: parsed.error.issues[0]?.message || 'Invalid message payload.' });
+    }
+
+    try {
+      const [requests, trips] = await Promise.all([getRequests(), getTrips()]);
+      const current = requests.find((r) => r.id === req.params.id);
+      if (!current) return res.status(404).json({ error: 'Delivery request not found.' });
+      const trip = trips.find((t) => t.id === current.tripId);
+      const isSender = current.senderId === req.user.id;
+      const isOperator = trip && trip.operatorId === req.user.id;
+      if (!isSender && !isOperator) {
+        return res.status(403).json({ error: 'You are not authorized to message on this booking.' });
+      }
+      if (['delivered', 'cancelled'].includes(current.status)) {
+        return res.status(400).json({ error: `Cannot send messages on a ${current.status} booking.` });
+      }
+
+      if (parsed.data.messageType === 'offer') {
+        if (!isOperator) {
+          return res.status(403).json({ error: 'Only the assigned driver/operator can submit a counter-offer.' });
+        }
+        if (current.agreedPriceUsd !== null && current.agreedPriceUsd !== undefined) {
+          return res.status(409).json({ error: 'Price is already locked for this booking.' });
+        }
+        if (!parsed.data.offerAmountUsd) {
+          return res.status(400).json({ error: 'Counter-offer requires a positive USD amount.' });
+        }
+      }
+
+      const message = await createBookingMessage({
+        requestId: current.id,
+        senderUserId: req.user.id,
+        senderRole: req.user.role,
+        messageType: parsed.data.messageType,
+        body: parsed.data.body,
+        offerAmountUsd: parsed.data.messageType === 'offer' ? parsed.data.offerAmountUsd : null,
+        offerTerms: parsed.data.messageType === 'offer' ? parsed.data.offerTerms : '',
+        offerStatus: parsed.data.messageType === 'offer' ? 'pending' : null,
+      });
+      return res.status(201).json({ message });
+    } catch (err) {
+      return safeServerError(res, err, 'Failed to send message.');
+    }
+  });
+
+  app.patch('/api/requests/:id/offers/:offerId', requireAuth, async (req, res) => {
+    const schema = z.object({ action: z.enum(['accept', 'reject']) });
+    const parsed = schema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({ error: 'Action must be "accept" or "reject".' });
+    }
+    try {
+      const requests = await getRequests();
+      const current = requests.find((r) => r.id === req.params.id);
+      if (!current) return res.status(404).json({ error: 'Delivery request not found.' });
+      if (current.senderId !== req.user.id) {
+        return res.status(403).json({ error: 'Only the booking sender can accept or reject an offer.' });
+      }
+      if (['delivered', 'cancelled'].includes(current.status)) {
+        return res.status(400).json({ error: `Cannot update offers on a ${current.status} booking.` });
+      }
+      if (parsed.data.action === 'accept' && current.agreedPriceUsd !== null && current.agreedPriceUsd !== undefined) {
+        return res.status(409).json({ error: 'Price is already locked for this booking.' });
+      }
+      const result = await respondToBookingOffer({
+        requestId: current.id,
+        offerId: req.params.offerId,
+        action: parsed.data.action,
+      });
+      if (result.error) {
+        return res.status(result.statusCode || 400).json({ error: result.error });
+      }
+      return res.json(result);
+    } catch (err) {
+      return safeServerError(res, err, 'Failed to respond to offer.');
+    }
+  });
+
+  app.get('/api/account/profile', requireAuth, async (req, res) => {
+    try {
+      const profile = await getUserProfile(req.user);
+      const onboardingChecklist = [
+        { key: 'displayName', label: 'Display name set', complete: Boolean(profile.displayName) },
+        { key: 'phone', label: 'Private contact number added', complete: Boolean(profile.phone) },
+        { key: 'preferredLanguage', label: 'Preferred language selected', complete: Boolean(profile.preferredLanguage) },
+        { key: 'savedAreas', label: 'At least one saved pickup/drop-off area', complete: (profile.savedAreas || []).length > 0 },
+      ];
+      return res.json({ profile, onboardingChecklist });
+    } catch (err) {
+      return safeServerError(res, err, 'Failed to load account profile.');
+    }
+  });
+
+  app.patch('/api/account/profile', requireAuth, async (req, res) => {
+    const schema = z.object({
+      displayName: z.string().trim().min(2).max(60).optional(),
+      phone: z.string().trim().max(30).optional(),
+      preferredLanguage: z.enum(['en', 'sn', 'nd', 'zu', 'xh', 'st', 'tn', 'ss', 've', 'ts']).optional(),
+      notifyInApp: z.boolean().optional(),
+      notifyEmail: z.boolean().optional(),
+      savedAreas: z
+        .array(
+          z.object({
+            label: z.string().trim().min(1).max(40),
+            town: z.string().trim().min(2).max(60),
+            area: z.string().trim().max(80).optional().default(''),
+          })
+        )
+        .max(5)
+        .optional(),
+    });
+    const parsed = schema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({ error: parsed.error.issues[0]?.message || 'Invalid profile update.' });
+    }
+    try {
+      const profile = await upsertUserProfile(req.user, parsed.data);
+      return res.json({ profile });
+    } catch (err) {
+      return safeServerError(res, err, 'Failed to update account profile.');
+    }
+  });
+
+  app.delete('/api/account', requireAuth, async (req, res) => {
+    try {
+      await deleteUserAccount(req.user.id);
+      return res.json({ deleted: true });
+    } catch (err) {
+      return safeServerError(res, err, 'Failed to delete account.');
     }
   });
 
