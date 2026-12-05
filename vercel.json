@@ -21,6 +21,15 @@
       }
     },
     {
+      "src": "/(overview|map|tracking|explore|send|sender|deliveries|operator|trips|messages|notifications|auth|account|safety|help)",
+      "dest": "/public/index.html",
+      "headers": {
+        "X-Content-Type-Options": "nosniff",
+        "X-Frame-Options": "DENY",
+        "Referrer-Policy": "strict-origin-when-cross-origin"
+      }
+    },
+    {
       "src": "/(.*)",
       "dest": "/public/$1",
       "headers": {
