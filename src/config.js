@@ -16,10 +16,20 @@ export function getConfig() {
   const caimexConfigured = Boolean(caimexUrl && caimexKey && caimexModel);
   const supabaseConfigured = Boolean(supabaseUrl && supabaseAnonKey && supabaseServiceKey);
 
+  const nodeEnv = process.env.NODE_ENV || 'development';
+  const allowedOrigins = (process.env.ALLOWED_ORIGINS || '')
+    .split(',')
+    .map((o) => o.trim())
+    .filter(Boolean);
+
   return {
     port: Number(process.env.PORT || 3000),
-    nodeEnv: process.env.NODE_ENV || 'development',
-    seedDemo: process.env.SEED_DEMO !== 'false',
+    nodeEnv,
+    seedDemo: nodeEnv === 'production'
+      ? process.env.SEED_DEMO === 'true'
+      : process.env.SEED_DEMO !== 'false',
+    allowedOrigins,
+    authSecretConfigured: Boolean(process.env.AUTH_SECRET && process.env.AUTH_SECRET.trim().length >= 16),
     rateLimit: {
       apiPerMin: Math.max(10, Number(process.env.RATE_LIMIT_API_PER_MIN || 60)),
       expensivePerMin: Math.max(3, Number(process.env.RATE_LIMIT_AI_PER_MIN || 12)),

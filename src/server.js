@@ -21,16 +21,20 @@ import {
   PROHIBITED_ITEMS,
   ZIMBABWE_TOWNS,
   ConcernSchema,
+  normalizeZimbabweTown,
   validatePhotoDataUrl,
   sanitizeRequestForViewer,
 } from './domain/safety.js';
 import {
   getTrips,
   createTrip,
+  updateTripStatus,
   getRequests,
   createDeliveryRequest,
   updateRequestStatus,
+  uploadCargoPhoto,
   createConcernReport,
+  getConcernsByReporter,
   resetDemoStore,
   findUserByEmail,
   createUserRecord,
@@ -74,6 +78,7 @@ const CreateRequestSchema = z.object({
   deadline: z.string().trim().max(30).optional().default(''),
   handlingNeeds: z.array(z.string().trim().max(80)).max(10).optional().default([]),
   hasPhoto: z.boolean().optional().default(false),
+  photoDataUrl: z.string().nullable().optional().default(null),
   assessmentBadge: z.string().trim().max(60).optional().default('Automated assessment'),
   assessmentSummary: z.record(z.any()).nullable().optional().default(null),
   senderConfirmedAssessment: z.literal(true, {
@@ -86,19 +91,82 @@ const StatusUpdateSchema = z.object({
   status: z.enum(['requested', 'accepted', 'in_transit', 'delivered', 'cancelled']),
 });
 
+const TripStatusUpdateSchema = z.object({
+  status: z.enum(['open', 'closed', 'completed']),
+});
+
 export function createApp() {
   const app = express();
+  const config = getConfig();
   app.set('trust proxy', 1);
+
+  const idempotencyCache = new Map();
+  const IDEMPOTENCY_TTL_MS = 10 * 60 * 1000;
+
+  function getCachedIdempotencyResponse(userId, routeKey, req) {
+    const rawKey = req.header('idempotency-key');
+    const trimmed = typeof rawKey === 'string' ? rawKey.trim() : '';
+    if (!trimmed) return null;
+    const key = `${userId}:${routeKey}:${trimmed.slice(0, 128)}`;
+    const entry = idempotencyCache.get(key);
+    if (!entry) return { key, hit: null };
+    if (Date.now() - entry.createdAt > IDEMPOTENCY_TTL_MS) {
+      idempotencyCache.delete(key);
+      return { key, hit: null };
+    }
+    return { key, hit: entry };
+  }
+
+  function storeIdempotencyResponse(key, status, body) {
+    if (!key) return;
+    if (idempotencyCache.size >= 1000) {
+      const oldestKey = idempotencyCache.keys().next().value;
+      if (oldestKey) idempotencyCache.delete(oldestKey);
+    }
+    idempotencyCache.set(key, { status, body, createdAt: Date.now() });
+  }
+
+  function safeServerError(res, err, fallbackMessage) {
+    const status = err?.statusCode && err.statusCode >= 400 && err.statusCode < 500 ? err.statusCode : 500;
+    if (status >= 500) {
+      console.error(`[API 500] ${fallbackMessage}:`, err?.message || err);
+    }
+    return res.status(status).json({
+      error: status < 500 ? err.message : fallbackMessage,
+    });
+  }
+
   app.use((req, res, next) => {
-    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('X-Frame-Options', 'DENY');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+    res.setHeader(
+      'Content-Security-Policy',
+      "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; img-src 'self' data: https:; connect-src 'self' https:; font-src 'self' data: https://fonts.gstatic.com; frame-ancestors 'none'; base-uri 'self'"
+    );
+    if (config.nodeEnv === 'production') {
+      res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+    }
+
+    const origin = req.header('origin');
+    const host = req.header('host');
+    const isSameOrigin = origin && host && (origin === `https://${host}` || origin === `http://${host}`);
+    const isAllowedConfigured = origin && config.allowedOrigins.includes(origin);
+    const isLocalDevOrigin =
+      config.nodeEnv !== 'production' && origin && /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(origin);
+
+    if (origin && (isSameOrigin || isAllowedConfigured || isLocalDevOrigin)) {
+      res.setHeader('Access-Control-Allow-Origin', origin);
+      res.setHeader('Vary', 'Origin');
+    }
     res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PATCH, OPTIONS');
-    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, x-demo-role');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
     if (req.method === 'OPTIONS') return res.sendStatus(204);
     return next();
   });
   app.use(express.json({ limit: '4mb' }));
 
-  const config = getConfig();
   const apiLimiter = createRateLimiter({ windowMs: 60_000, max: config.rateLimit.apiPerMin, name: 'api' });
   const expensiveLimiter = createRateLimiter({
     windowMs: 60_000,
@@ -146,7 +214,7 @@ export function createApp() {
       const token = signAuthToken(user);
       return res.status(201).json({ token, user: sanitizeUser(user) });
     } catch (err) {
-      return res.status(500).json({ error: err.message || 'Registration failed.' });
+      return safeServerError(res, err, 'Registration failed.');
     }
   });
 
@@ -163,7 +231,7 @@ export function createApp() {
       const token = signAuthToken(user);
       return res.json({ token, user: sanitizeUser(user) });
     } catch (err) {
-      return res.status(500).json({ error: err.message || 'Sign in failed.' });
+      return safeServerError(res, err, 'Sign in failed.');
     }
   });
 
@@ -212,14 +280,14 @@ export function createApp() {
   });
 
   // Google Maps Distance Matrix proxy (24h cached)
-  app.get('/api/maps/route', apiLimiter, async (req, res) => {
+  app.get('/api/maps/route', async (req, res) => {
     const origin = String(req.query.origin || '').trim();
     const destination = String(req.query.destination || '').trim();
     try {
       const metrics = await getRouteMetrics(origin, destination);
       return res.json(metrics);
     } catch (err) {
-      return res.status(err.statusCode || 500).json({ error: err.message });
+      return safeServerError(res, err, 'Failed to fetch route metrics.');
     }
   });
 
@@ -228,7 +296,7 @@ export function createApp() {
       const trips = await getTrips();
       res.json({ trips });
     } catch (err) {
-      res.status(500).json({ error: err.message || 'Failed to load trips.' });
+      safeServerError(res, err, 'Failed to load trips.');
     }
   });
 
@@ -237,23 +305,64 @@ export function createApp() {
       return res.status(403).json({ error: 'Only operator accounts can list trips.' });
     }
 
+    const idem = getCachedIdempotencyResponse(req.user.id, 'POST:/api/trips', req);
+    if (idem?.hit) {
+      return res.status(idem.hit.status).json(idem.hit.body);
+    }
+
     const parsed = CreateTripSchema.safeParse(req.body);
     if (!parsed.success) {
       return res.status(400).json({ error: 'Invalid trip details.', details: parsed.error.flatten() });
     }
-    if (parsed.data.origin.toLowerCase() === parsed.data.destination.toLowerCase()) {
+    const origin = normalizeZimbabweTown(parsed.data.origin);
+    const destination = normalizeZimbabweTown(parsed.data.destination);
+    if (!origin || !destination) {
+      return res.status(400).json({ error: 'Origin and destination must be supported Zimbabwe corridor towns.' });
+    }
+    if (origin === destination) {
       return res.status(400).json({ error: 'Origin and destination must be different towns.' });
     }
 
     try {
-      const trip = await createTrip({ ...parsed.data, operatorId: req.user.id });
-      return res.status(201).json({ trip });
+      const trip = await createTrip({ ...parsed.data, origin, destination, operatorId: req.user.id });
+      const payload = { trip };
+      storeIdempotencyResponse(idem?.key, 201, payload);
+      return res.status(201).json(payload);
     } catch (err) {
-      return res.status(500).json({ error: err.message || 'Failed to create trip.' });
+      return safeServerError(res, err, 'Failed to create trip.');
+    }
+  });
+
+  app.patch('/api/trips/:id/status', requireAuth, async (req, res) => {
+    if (req.user.role !== 'operator') {
+      return res.status(403).json({ error: 'Only operator accounts can update trip status.' });
+    }
+    const parsed = TripStatusUpdateSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({ error: 'Invalid trip status value.' });
+    }
+    try {
+      const trips = await getTrips();
+      const target = trips.find((t) => t.id === req.params.id);
+      if (!target) {
+        return res.status(404).json({ error: 'Trip not found.' });
+      }
+      if (target.operatorId !== req.user.id) {
+        return res.status(403).json({ error: 'You are not authorized to update this trip.' });
+      }
+      const updated = await updateTripStatus(req.params.id, parsed.data.status);
+      return res.json({ trip: updated });
+    } catch (err) {
+      return safeServerError(res, err, 'Failed to update trip status.');
     }
   });
 
   app.post('/api/assess', expensiveLimiter, async (req, res) => {
+    const cfg = getConfig();
+    if (cfg.caimex.configured && !getAuthUser(req)) {
+      return res.status(401).json({ error: 'Please sign in to run live CAIMEX cargo assessments.' });
+    }
+
     const photoCheck = validatePhotoDataUrl(req.body?.photoDataUrl);
     if (!photoCheck.valid) {
       return res.status(400).json({ error: photoCheck.error });
@@ -268,11 +377,7 @@ export function createApp() {
         matches,
       });
     } catch (err) {
-      const status = err.statusCode || 500;
-      return res.status(status).json({
-        error: err.message || 'Cargo assessment failed.',
-        details: err.details || null,
-      });
+      return safeServerError(res, err, 'Cargo assessment failed.');
     }
   });
 
@@ -288,7 +393,7 @@ export function createApp() {
         requests: scoped.map((r) => sanitizeRequestForViewer(r, viewerRole)),
       });
     } catch (err) {
-      res.status(500).json({ error: err.message || 'Failed to load requests.' });
+      return safeServerError(res, err, 'Failed to load requests.');
     }
   });
 
@@ -296,12 +401,26 @@ export function createApp() {
     if (req.user.role !== 'sender') {
       return res.status(403).json({ error: 'Only sender accounts can submit delivery requests.' });
     }
+
+    const idem = getCachedIdempotencyResponse(req.user.id, 'POST:/api/requests', req);
+    if (idem?.hit) {
+      return res.status(idem.hit.status).json(idem.hit.body);
+    }
+
     const parsed = CreateRequestSchema.safeParse(req.body);
     if (!parsed.success) {
       return res.status(400).json({
         error: parsed.error.issues[0]?.message || 'Invalid booking request.',
         details: parsed.error.flatten(),
       });
+    }
+    const pickupTown = normalizeZimbabweTown(parsed.data.pickupTown);
+    const destinationTown = normalizeZimbabweTown(parsed.data.destinationTown);
+    if (!pickupTown || !destinationTown) {
+      return res.status(400).json({ error: 'Pickup and destination must be supported Zimbabwe corridor towns.' });
+    }
+    if (pickupTown === destinationTown) {
+      return res.status(400).json({ error: 'Pickup and destination must be different towns.' });
     }
 
     try {
@@ -316,16 +435,28 @@ export function createApp() {
         });
       }
 
+      const photoCheck = validatePhotoDataUrl(parsed.data.photoDataUrl);
+      if (!photoCheck.valid) {
+        return res.status(400).json({ error: photoCheck.error });
+      }
+      const upload = parsed.data.photoDataUrl
+        ? await uploadCargoPhoto({ photoDataUrl: parsed.data.photoDataUrl, ownerId: req.user.id })
+        : { objectPath: null, stored: false };
+
       const created = await createDeliveryRequest({
         ...parsed.data,
+        pickupTown,
+        destinationTown,
+        hasPhoto: Boolean(parsed.data.hasPhoto || upload.objectPath),
+        photoObjectPath: upload.objectPath,
         senderId: req.user.id,
         indicativeEstimateUsd: targetTrip.indicativePriceUsd,
       });
-      return res.status(201).json({
-        request: sanitizeRequestForViewer(created, 'sender'),
-      });
+      const payload = { request: sanitizeRequestForViewer(created, 'sender') };
+      storeIdempotencyResponse(idem?.key, 201, payload);
+      return res.status(201).json(payload);
     } catch (err) {
-      return res.status(err.statusCode || 500).json({ error: err.message || 'Failed to create delivery request.' });
+      return safeServerError(res, err, 'Failed to create delivery request.');
     }
   });
 
@@ -337,8 +468,10 @@ export function createApp() {
     }
 
     const nextStatus = parsed.data.status;
-    if (role === 'sender' && nextStatus !== 'cancelled') {
-      return res.status(403).json({ error: 'Senders may only cancel a request; operators advance transit status.' });
+    if (role === 'sender' && !['cancelled', 'delivered'].includes(nextStatus)) {
+      return res.status(403).json({
+        error: 'Senders may only cancel a request or confirm delivery once in transit.',
+      });
     }
 
     try {
@@ -348,8 +481,13 @@ export function createApp() {
         return res.status(404).json({ error: 'Delivery request not found.' });
       }
 
-      if (role === 'sender' && current.senderId !== req.user.id) {
-        return res.status(403).json({ error: 'You are not authorized to modify this request.' });
+      if (role === 'sender') {
+        if (current.senderId !== req.user.id) {
+          return res.status(403).json({ error: 'You are not authorized to modify this request.' });
+        }
+        if (nextStatus === 'delivered' && current.status !== 'in_transit') {
+          return res.status(403).json({ error: 'Delivery can only be confirmed once the parcel is in transit.' });
+        }
       }
       if (role === 'operator') {
         const trip = trips.find((t) => t.id === current.tripId);
@@ -370,7 +508,96 @@ export function createApp() {
         request: sanitizeRequestForViewer(updated, role),
       });
     } catch (err) {
-      return res.status(500).json({ error: err.message || 'Failed to update status.' });
+      return safeServerError(res, err, 'Failed to update status.');
+    }
+  });
+
+  app.get('/api/concerns', requireAuth, async (req, res) => {
+    try {
+      const reports = await getConcernsByReporter(req.user.id);
+      return res.json({ reports });
+    } catch (err) {
+      return safeServerError(res, err, 'Failed to load concern reports.');
+    }
+  });
+
+  app.get('/api/operator/ledger', requireAuth, async (req, res) => {
+    if (req.user.role !== 'operator') {
+      return res.status(403).json({ error: 'Only operator accounts can view the operator ledger.' });
+    }
+    try {
+      const [trips, requests] = await Promise.all([getTrips(), getRequests()]);
+      const ownedTrips = trips.filter((t) => t.operatorId === req.user.id);
+      const ownedTripIds = new Set(ownedTrips.map((t) => t.id));
+      const ownedRequests = requests.filter((r) => ownedTripIds.has(r.tripId));
+
+      const sumByStatuses = (statuses) =>
+        Number(
+          ownedRequests
+            .filter((r) => statuses.includes(r.status))
+            .reduce((acc, r) => acc + Number(r.indicativeEstimateUsd || 0), 0)
+            .toFixed(2)
+        );
+
+      return res.json({
+        summary: {
+          openTripsCount: ownedTrips.filter((t) => t.status === 'open').length,
+          totalTripsCount: ownedTrips.length,
+          indicativeCompletedUsd: sumByStatuses(['delivered']),
+          indicativeCommittedUsd: sumByStatuses(['accepted', 'in_transit']),
+          indicativePendingUsd: sumByStatuses(['requested']),
+        },
+        entries: ownedRequests.map((r) => ({
+          id: r.id,
+          publicRef: r.publicRef || r.id,
+          tripId: r.tripId,
+          route: `${r.pickupTown} → ${r.destinationTown}`,
+          status: r.status,
+          indicativeEstimateUsd: r.indicativeEstimateUsd ?? null,
+          updatedAt: r.updatedAt || r.createdAt,
+        })),
+        paymentGateway: {
+          configured: false,
+          status: 'BLOCKED_UNCONFIGURED',
+          note: 'Live EcoCash/Paynow/card settlement is unconfigured. All figures are indicative estimates only.',
+        },
+      });
+    } catch (err) {
+      return safeServerError(res, err, 'Failed to load operator ledger.');
+    }
+  });
+
+  app.get('/api/notifications', requireAuth, async (req, res) => {
+    try {
+      const [requests, trips] = await Promise.all([getRequests(), getTrips()]);
+      const ownedTripIds = new Set(trips.filter((t) => t.operatorId === req.user.id).map((t) => t.id));
+      const scoped = requests.filter((r) =>
+        req.user.role === 'operator' ? ownedTripIds.has(r.tripId) : r.senderId === req.user.id
+      );
+
+      const notifications = scoped
+        .map((r) => ({
+          id: `notif-${r.id}-${r.status}`,
+          requestId: r.id,
+          publicRef: r.publicRef || r.id,
+          route: `${r.pickupTown} → ${r.destinationTown}`,
+          status: r.status,
+          message: `Delivery ${r.publicRef || r.id} (${r.pickupTown} → ${r.destinationTown}) is ${r.status.replace('_', ' ')}.`,
+          timestamp: r.updatedAt || r.createdAt,
+        }))
+        .sort((a, b) => String(b.timestamp).localeCompare(String(a.timestamp)))
+        .slice(0, 30);
+
+      return res.json({
+        notifications,
+        externalChannels: {
+          email: false,
+          sms: false,
+          note: 'External email/SMS notifications are unconfigured.',
+        },
+      });
+    } catch (err) {
+      return safeServerError(res, err, 'Failed to load notifications.');
     }
   });
 
@@ -380,10 +607,11 @@ export function createApp() {
       return res.status(400).json({ error: 'Please provide a valid concern reason and details.' });
     }
     try {
-      const report = await createConcernReport(parsed.data);
+      const user = getAuthUser(req);
+      const report = await createConcernReport({ ...parsed.data, reporterId: user?.id || null });
       return res.status(201).json({ report });
     } catch (err) {
-      return res.status(500).json({ error: err.message || 'Failed to log concern.' });
+      return safeServerError(res, err, 'Failed to log concern.');
     }
   });
 
