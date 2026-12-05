@@ -193,7 +193,8 @@ async function initApp() {
   try {
     const health = await apiFetch('/api/health');
     state.health = health;
-    syncPresentModeUI(Boolean(health.presentMode));
+    syncPresentModeUI(health.presentMode !== false);
+    syncMadnessModeUI(Boolean(health.madnessMode));
 
     const aiPill = $('#ai-mode-pill');
     if (health.aiMode === 'caimex') {
@@ -1706,10 +1707,40 @@ function syncPresentModeUI(enabled) {
   }
   if (statusEl) {
     statusEl.textContent = state.presentMode
-      ? 'Present ON: Open-Meteo Weather, Open-Meteo Geocoding, and Road Routing APIs are active (CAIMEX remains independent).'
-      : 'Default OFF: External Weather, Geocoding, and Road Routing APIs are paused (CAIMEX remains independent).';
+      ? 'Present ON: Live CAIMEX AI, Open-Meteo Weather, Geocoding, and Road Routing APIs are active.'
+      : 'Present OFF: Live CAIMEX AI, Weather, Geocoding, and Road Routing APIs are paused.';
   }
 }
+
+function syncMadnessModeUI(enabled) {
+  state.madnessMode = Boolean(enabled);
+  const btn = $('#madness-mode-toggle-btn');
+  const statusEl = $('#madness-mode-status');
+  if (btn) {
+    btn.textContent = state.madnessMode ? 'Madness: ON' : 'Madness: OFF';
+    btn.className = state.madnessMode ? 'btn btn-primary' : 'btn btn-outline';
+    btn.setAttribute('aria-pressed', String(state.madnessMode));
+  }
+  if (statusEl) {
+    statusEl.textContent = state.madnessMode
+      ? 'Madness ON: All rate limits are turned OFF.'
+      : 'Default OFF: CAIMEX AI is limited to 3 requests/min. Turn ON to disable rate limits.';
+  }
+}
+
+$('#madness-mode-toggle-btn')?.addEventListener('click', async () => {
+  const next = !state.madnessMode;
+  try {
+    const res = await apiFetch('/api/presenter/madness', {
+      method: 'POST',
+      body: JSON.stringify({ enabled: next, code: '4545' }),
+    });
+    syncMadnessModeUI(Boolean(res.madnessMode));
+    showToast(res.madnessMode ? 'Madness ON — rate limits turned OFF.' : 'Madness OFF — CAIMEX 3-request limit active.');
+  } catch (err) {
+    showToast(err.message || 'Unable to update Madness mode.', true);
+  }
+});
 
 $('#present-mode-toggle-btn')?.addEventListener('click', async () => {
   const next = !state.presentMode;

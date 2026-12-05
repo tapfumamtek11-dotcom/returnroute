@@ -1088,9 +1088,17 @@
           <div class="two-col">
             <div class="card">
               <h2>Present Mode (Live APIs)</h2>
-              <p class="muted small" id="present-mode-status">Default OFF: External Weather, Geocoding, and Road Routing APIs are paused (CAIMEX remains independent).</p>
+              <p class="muted small" id="present-mode-status">Default ON: Live CAIMEX AI, Open-Meteo Weather, Geocoding, and Road Routing APIs are active.</p>
               <div class="btn-row mt-sm">
-                <button type="button" class="btn btn-outline" id="present-mode-toggle-btn" aria-pressed="false">Present: OFF</button>
+                <button type="button" class="btn btn-primary" id="present-mode-toggle-btn" aria-pressed="true">Present: ON</button>
+              </div>
+            </div>
+
+            <div class="card">
+              <h2>Madness Mode (Rate Limits)</h2>
+              <p class="muted small" id="madness-mode-status">Default OFF: CAIMEX AI is limited to 3 requests/min. Turn ON to disable rate limits.</p>
+              <div class="btn-row mt-sm">
+                <button type="button" class="btn btn-outline" id="madness-mode-toggle-btn" aria-pressed="false">Madness: OFF</button>
               </div>
             </div>
 
