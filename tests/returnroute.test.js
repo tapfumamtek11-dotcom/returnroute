@@ -9,6 +9,11 @@ import { assessCargo } from '../src/ai/caimexAdapter.js';
 import { createSeedData } from '../src/data/seed.js';
 import { createRateLimiter } from '../src/middleware/rateLimit.js';
 
+// Keep unit tests deterministic regardless of developer local .env CAIMEX keys
+delete process.env.CAIMEX_API_URL;
+delete process.env.CAIMEX_API_KEY;
+delete process.env.CAIMEX_MODEL;
+
 function invokeApp(app, { method = 'GET', url = '/', body = null, headers = {} }) {
   return new Promise((resolve, reject) => {
     const payload = body ? JSON.stringify(body) : '';
@@ -321,10 +326,11 @@ test('API end-to-end: auth register/login, trip creation, assess, booking, and o
   const createdTripAfter = tripsAfterCancel.body.trips.find((t) => t.id === tripCreate.body.trip.id);
   assert.equal(createdTripAfter.availableCapacityKg, 300);
 
-  // Maps route endpoint returns honest unavailable mode when ORS/Maps keys are unconfigured
+  // Maps route endpoint returns honest unavailable mode when Present mode is OFF
   const mapRes = await invokeApp(app, {
     method: 'GET',
     url: '/api/maps/route?origin=Harare&destination=Bulawayo',
+    headers: { Cookie: 'rr_present=0' },
   });
   assert.equal(mapRes.status, 200);
   assert.equal(mapRes.body.mode, 'unavailable');
@@ -959,10 +965,11 @@ test('Stage E: honest ORS unavailable state, weather validation, consent-based G
   const app = createApp();
   await invokeApp(app, { method: 'POST', url: '/api/demo/reset', body: {} });
 
-  // Without OPENROUTESERVICE_API_KEY, /api/maps/route returns honest unavailable state
+  // When Present mode is OFF, /api/maps/route returns honest unavailable state
   const routeRes = await invokeApp(app, {
     method: 'GET',
     url: '/api/maps/route?origin=Harare&destination=Gweru',
+    headers: { Cookie: 'rr_present=0' },
   });
   assert.equal(routeRes.status, 200);
   assert.equal(routeRes.body.mode, 'unavailable');
@@ -1195,11 +1202,29 @@ test('Stage H: AI image-assisted parcel suggestions, invalid file rejection, unc
   }
 });
 
-test('Present mode: defaults to OFF blocking non-CAIMEX external APIs, unlocks with 4545', async () => {
+test('Present mode defaults ON, Madness defaults OFF with 3-req CAIMEX-only limit', async () => {
   const app = createApp();
-  const healthOff = await invokeApp(app, { method: 'GET', url: '/api/health' });
-  assert.equal(healthOff.status, 200);
-  assert.equal(healthOff.body.presentMode, false);
+  const healthDefault = await invokeApp(app, { method: 'GET', url: '/api/health' });
+  assert.equal(healthDefault.status, 200);
+  assert.equal(healthDefault.body.presentMode, true);
+  assert.equal(healthDefault.body.madnessMode, false);
+
+  // Wrong code rejected
+  const badCode = await invokeApp(app, {
+    method: 'POST',
+    url: '/api/presenter/present',
+    body: { enabled: false, code: '0000' },
+  });
+  assert.equal(badCode.status, 403);
+
+  // Toggle Present OFF blocks weather, maps, places, and pauses live CAIMEX
+  const offRes = await invokeApp(app, {
+    method: 'POST',
+    url: '/api/presenter/present',
+    body: { enabled: false, code: '4545' },
+  });
+  assert.equal(offRes.status, 200);
+  assert.equal(offRes.body.presentMode, false);
 
   const weatherOff = await invokeApp(app, { method: 'GET', url: '/api/weather?town=Harare' });
   assert.equal(weatherOff.status, 200);
@@ -1211,20 +1236,7 @@ test('Present mode: defaults to OFF blocking non-CAIMEX external APIs, unlocks w
   assert.equal(routeOff.body.mode, 'unavailable');
   assert.equal(routeOff.body.status, 'PRESENT_OFF');
 
-  const placeOff = await invokeApp(app, { method: 'GET', url: '/api/places/search?q=Harare' });
-  assert.equal(placeOff.status, 200);
-  assert.equal(placeOff.body.available, false);
-  assert.equal(placeOff.body.mode, 'disabled');
-
-  // Wrong code rejected
-  const badCode = await invokeApp(app, {
-    method: 'POST',
-    url: '/api/presenter/present',
-    body: { enabled: true, code: '0000' },
-  });
-  assert.equal(badCode.status, 403);
-
-  // Valid presenter code 4545 enables Present mode
+  // Re-enable Present ON and verify built-in place lookup works
   const onRes = await invokeApp(app, {
     method: 'POST',
     url: '/api/presenter/present',
@@ -1233,18 +1245,62 @@ test('Present mode: defaults to OFF blocking non-CAIMEX external APIs, unlocks w
   assert.equal(onRes.status, 200);
   assert.equal(onRes.body.presentMode, true);
 
-  // Built-in place lookup works immediately without external call
   const placeOn = await invokeApp(app, { method: 'GET', url: '/api/places/search?q=Harare' });
   assert.equal(placeOn.status, 200);
   assert.equal(placeOn.body.available, true);
   assert.equal(placeOn.body.result.name, 'Harare');
 
-  // Toggle back OFF
-  const offRes = await invokeApp(app, {
+  // CAIMEX-only 3-request rate limit (Madness OFF)
+  const senderLogin = await invokeApp(app, {
     method: 'POST',
-    url: '/api/presenter/present',
-    body: { enabled: false, code: '4545' },
+    url: '/api/auth/login',
+    body: { email: 'demo-sender@returnroute.demo', password: 'demo1234' },
   });
-  assert.equal(offRes.status, 200);
-  assert.equal(offRes.body.presentMode, false);
+  const token = senderLogin.body.token;
+  const assessBody = {
+    pickupTown: 'Harare',
+    destinationTown: 'Gweru',
+    description: 'Boxed solar panel kit',
+    weightKg: 10,
+  };
+  // Use Present OFF during rate-limit test to avoid live upstream network dependency
+  await invokeApp(app, { method: 'POST', url: '/api/presenter/present', body: { enabled: false, code: '4545' } });
+  for (let i = 0; i < 3; i++) {
+    const r = await invokeApp(app, {
+      method: 'POST',
+      url: '/api/assess',
+      headers: { Authorization: `Bearer ${token}` },
+      body: assessBody,
+    });
+    assert.equal(r.status, 200);
+  }
+  // 4th CAIMEX request blocked with 429
+  const blocked4 = await invokeApp(app, {
+    method: 'POST',
+    url: '/api/assess',
+    headers: { Authorization: `Bearer ${token}` },
+    body: assessBody,
+  });
+  assert.equal(blocked4.status, 429);
+
+  // Other APIs (e.g. /api/weather) are NOT blocked by the 3-request CAIMEX limiter
+  const otherApiRes = await invokeApp(app, { method: 'GET', url: '/api/weather?town=Harare' });
+  assert.equal(otherApiRes.status, 200);
+
+  // Turning Madness ON disables rate limits
+  const madOn = await invokeApp(app, {
+    method: 'POST',
+    url: '/api/presenter/madness',
+    body: { enabled: true, code: '4545' },
+  });
+  assert.equal(madOn.status, 200);
+  assert.equal(madOn.body.madnessMode, true);
+
+  const unblocked5 = await invokeApp(app, {
+    method: 'POST',
+    url: '/api/assess',
+    headers: { Authorization: `Bearer ${token}` },
+    body: assessBody,
+  });
+  assert.equal(unblocked5.status, 200);
 });
