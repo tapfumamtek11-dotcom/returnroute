@@ -252,9 +252,9 @@ export async function assessCargo(rawInput) {
 }
 
 export const ImageSuggestionSchema = z.object({
-  suggestedCategory: z.string().min(2).max(80),
-  suggestedPackaging: z.string().min(2).max(120),
-  suggestedDescription: z.string().min(4).max(400),
+  suggestedCategory: z.string().max(80).nullable().optional(),
+  suggestedPackaging: z.string().max(120).nullable().optional(),
+  suggestedDescription: z.string().min(2).max(400),
   uncertainConcerns: z.array(z.string()).max(6).default([]),
   tooUnclear: z.boolean().default(false),
 });
@@ -330,7 +330,9 @@ export async function suggestCargoFromImage({ photoDataUrl, currentDescription =
     clearTimeout(timer);
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const json = await res.json();
-    const parsed = ImageSuggestionSchema.safeParse(JSON.parse(json?.choices?.[0]?.message?.content || '{}'));
+    const rawMsg = json?.choices?.[0]?.message?.content ?? '{}';
+    const jsonObj = typeof rawMsg === 'string' ? extractJsonFromText(rawMsg) : rawMsg;
+    const parsed = ImageSuggestionSchema.safeParse(jsonObj);
     if (!parsed.success) throw new Error('Invalid AI suggestion schema');
     return {
       source: 'caimex',
