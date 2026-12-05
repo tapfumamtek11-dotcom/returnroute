@@ -11,7 +11,7 @@ let memoryStore = null;
 let warnedReadOnlyFs = false;
 
 function createEmptyStore() {
-  return { users: [], trips: [], requests: [], concerns: [] };
+  return { users: [], trips: [], requests: [], concerns: [], messages: [], tracking: {}, profiles: {} };
 }
 
 function loadLocalStore() {
@@ -121,6 +121,9 @@ function mapRequestRow(r) {
     senderConfirmedAssessment: Boolean(r.sender_confirmed_assessment),
     indicativeEstimateUsd: r.indicative_estimate_usd !== null && r.indicative_estimate_usd !== undefined
       ? Number(r.indicative_estimate_usd)
+      : null,
+    agreedPriceUsd: r.agreed_price_usd !== null && r.agreed_price_usd !== undefined
+      ? Number(r.agreed_price_usd)
       : null,
     handoverNote: r.handover_note || '',
     status: r.status,
@@ -290,6 +293,7 @@ export async function createDeliveryRequest(reqInput) {
     assessmentSummary: reqInput.assessmentSummary || null,
     senderConfirmedAssessment: Boolean(reqInput.senderConfirmedAssessment),
     indicativeEstimateUsd: reqInput.indicativeEstimateUsd ?? null,
+    agreedPriceUsd: null,
     pricingNote: 'Indicative estimate only — not a final payment',
     handoverNote: reqInput.handoverNote || 'Coordinate at agreed area landmark upon acceptance.',
     status: 'requested',
@@ -557,4 +561,358 @@ export async function createUserRecord({ name, email, passwordHash, role }) {
   store.users.push(user);
   saveLocalStore(store);
   return user;
+}
+
+function mapMessageRow(r) {
+  return {
+    id: r.id,
+    requestId: r.request_id,
+    senderUserId: r.sender_user_id || null,
+    senderRole: r.sender_role,
+    messageType: r.message_type,
+    body: r.body,
+    offerAmountUsd: r.offer_amount_usd !== null && r.offer_amount_usd !== undefined ? Number(r.offer_amount_usd) : null,
+    offerTerms: r.offer_terms || '',
+    offerStatus: r.offer_status || null,
+    createdAt: r.created_at,
+  };
+}
+
+export async function getBookingMessages(requestId) {
+  const config = getConfig();
+  if (config.supabase.configured) {
+    try {
+      const rows = await supabaseFetch('booking_messages', {
+        query: `?request_id=eq.${encodeURIComponent(requestId)}&order=created_at.asc`,
+      });
+      return (rows || []).map(mapMessageRow);
+    } catch (err) {
+      console.warn('Supabase getBookingMessages failed, falling back to local store:', err.message);
+    }
+  }
+  const store = loadLocalStore();
+  return (store.messages || []).filter((m) => m.requestId === requestId);
+}
+
+export async function createBookingMessage({
+  requestId,
+  senderUserId = null,
+  senderRole = 'system',
+  messageType = 'text',
+  body,
+  offerAmountUsd = null,
+  offerTerms = '',
+  offerStatus = null,
+}) {
+  const msg = {
+    id: `msg_${crypto.randomBytes(6).toString('hex')}`,
+    requestId,
+    senderUserId,
+    senderRole,
+    messageType,
+    body,
+    offerAmountUsd,
+    offerTerms,
+    offerStatus,
+    createdAt: new Date().toISOString(),
+  };
+
+  const config = getConfig();
+  if (config.supabase.configured) {
+    const rows = await supabaseFetch('booking_messages', {
+      method: 'POST',
+      body: {
+        id: msg.id,
+        request_id: msg.requestId,
+        sender_user_id: msg.senderUserId,
+        sender_role: msg.senderRole,
+        message_type: msg.messageType,
+        body: msg.body,
+        offer_amount_usd: msg.offerAmountUsd,
+        offer_terms: msg.offerTerms,
+        offer_status: msg.offerStatus,
+      },
+    });
+    return rows?.[0] ? mapMessageRow(rows[0]) : msg;
+  }
+
+  const store = loadLocalStore();
+  if (!Array.isArray(store.messages)) store.messages = [];
+  store.messages.push(msg);
+  saveLocalStore(store);
+  return msg;
+}
+
+export async function respondToBookingOffer({ requestId, offerId, action }) {
+  const nextOfferStatus = action === 'accept' ? 'accepted' : 'rejected';
+  const config = getConfig();
+
+  if (config.supabase.configured) {
+    const rows = await supabaseFetch('booking_messages', {
+      query: `?id=eq.${encodeURIComponent(offerId)}&request_id=eq.${encodeURIComponent(requestId)}&limit=1`,
+    });
+    const offer = rows?.[0] ? mapMessageRow(rows[0]) : null;
+    if (!offer || offer.messageType !== 'offer') return { error: 'Offer not found.', statusCode: 404 };
+    if (offer.offerStatus !== 'pending') return { error: 'Offer has already been resolved.', statusCode: 409 };
+
+    await supabaseFetch('booking_messages', {
+      method: 'PATCH',
+      query: `?id=eq.${encodeURIComponent(offerId)}`,
+      body: { offer_status: nextOfferStatus },
+    });
+
+    let updatedRequest = null;
+    if (action === 'accept' && offer.offerAmountUsd !== null) {
+      const reqRows = await supabaseFetch('delivery_requests', {
+        method: 'PATCH',
+        query: `?id=eq.${encodeURIComponent(requestId)}`,
+        body: { agreed_price_usd: offer.offerAmountUsd, updated_at: new Date().toISOString() },
+      });
+      updatedRequest = reqRows?.[0] ? mapRequestRow(reqRows[0]) : null;
+    }
+
+    const sysMsg = await createBookingMessage({
+      requestId,
+      senderRole: 'system',
+      messageType: 'system',
+      body: action === 'accept'
+        ? `Sender accepted counter-offer of $${offer.offerAmountUsd} USD. Price locked.`
+        : `Sender declined counter-offer of $${offer.offerAmountUsd} USD.`,
+    });
+
+    return { offer: { ...offer, offerStatus: nextOfferStatus }, updatedRequest, systemMessage: sysMsg };
+  }
+
+  const store = loadLocalStore();
+  if (!Array.isArray(store.messages)) store.messages = [];
+  const offerIdx = store.messages.findIndex((m) => m.id === offerId && m.requestId === requestId);
+  if (offerIdx === -1 || store.messages[offerIdx].messageType !== 'offer') {
+    return { error: 'Offer not found.', statusCode: 404 };
+  }
+  const offer = store.messages[offerIdx];
+  if (offer.offerStatus !== 'pending') {
+    return { error: 'Offer has already been resolved.', statusCode: 409 };
+  }
+
+  store.messages[offerIdx] = { ...offer, offerStatus: nextOfferStatus };
+
+  let updatedRequest = null;
+  if (action === 'accept' && offer.offerAmountUsd !== null) {
+    const reqIdx = store.requests.findIndex((r) => r.id === requestId);
+    if (reqIdx !== -1) {
+      store.requests[reqIdx] = {
+        ...store.requests[reqIdx],
+        agreedPriceUsd: offer.offerAmountUsd,
+        updatedAt: new Date().toISOString(),
+      };
+      updatedRequest = store.requests[reqIdx];
+    }
+  }
+
+  const sysMsg = {
+    id: `msg_${crypto.randomBytes(6).toString('hex')}`,
+    requestId,
+    senderUserId: null,
+    senderRole: 'system',
+    messageType: 'system',
+    body: action === 'accept'
+      ? `Sender accepted counter-offer of $${offer.offerAmountUsd} USD. Price locked.`
+      : `Sender declined counter-offer of $${offer.offerAmountUsd} USD.`,
+    offerAmountUsd: null,
+    offerTerms: '',
+    offerStatus: null,
+    createdAt: new Date().toISOString(),
+  };
+  store.messages.push(sysMsg);
+  saveLocalStore(store);
+
+  return { offer: store.messages[offerIdx], updatedRequest, systemMessage: sysMsg };
+}
+
+export async function getBookingTracking(requestId) {
+  const config = getConfig();
+  if (config.supabase.configured) {
+    try {
+      const rows = await supabaseFetch('booking_tracking', {
+        query: `?request_id=eq.${encodeURIComponent(requestId)}&limit=1`,
+      });
+      const r = rows?.[0];
+      if (!r) return null;
+      return {
+        requestId: r.request_id,
+        sharingEnabled: Boolean(r.sharing_enabled),
+        lat: r.lat !== null && r.lat !== undefined ? Number(r.lat) : null,
+        lng: r.lng !== null && r.lng !== undefined ? Number(r.lng) : null,
+        speedKmh: r.speed_kmh !== null && r.speed_kmh !== undefined ? Number(r.speed_kmh) : null,
+        completedStops: r.completed_stops || [],
+        routeChangedNote: r.route_changed_note || '',
+        approachingNotified: Boolean(r.approaching_notified),
+        recordedAt: r.recorded_at,
+      };
+    } catch (err) {
+      console.warn('Supabase getBookingTracking failed, falling back to local store:', err.message);
+    }
+  }
+  const store = loadLocalStore();
+  return store.tracking?.[requestId] || null;
+}
+
+export async function upsertBookingTracking(requestId, patch) {
+  const existing = (await getBookingTracking(requestId)) || {
+    requestId,
+    sharingEnabled: false,
+    lat: null,
+    lng: null,
+    speedKmh: null,
+    completedStops: [],
+    routeChangedNote: '',
+    approachingNotified: false,
+    recordedAt: new Date().toISOString(),
+  };
+
+  const next = {
+    ...existing,
+    ...patch,
+    requestId,
+    recordedAt: new Date().toISOString(),
+  };
+
+  if (next.sharingEnabled === false) {
+    next.lat = null;
+    next.lng = null;
+    next.speedKmh = null;
+  }
+
+  const config = getConfig();
+  if (config.supabase.configured) {
+    await supabaseFetch('booking_tracking', {
+      method: 'POST',
+      prefer: 'resolution=merge-duplicates,return=representation',
+      body: {
+        request_id: next.requestId,
+        sharing_enabled: next.sharingEnabled,
+        lat: next.lat,
+        lng: next.lng,
+        speed_kmh: next.speedKmh,
+        completed_stops: next.completedStops,
+        route_changed_note: next.routeChangedNote,
+        approaching_notified: next.approachingNotified,
+        recorded_at: next.recordedAt,
+      },
+    });
+    return next;
+  }
+
+  const store = loadLocalStore();
+  if (!store.tracking || typeof store.tracking !== 'object') store.tracking = {};
+  store.tracking[requestId] = next;
+  saveLocalStore(store);
+  return next;
+}
+
+export async function getUserProfile(user) {
+  if (!user?.id) return null;
+  const fallback = {
+    userId: user.id,
+    displayName: user.name || '',
+    email: user.email || '',
+    role: user.role || 'sender',
+    phone: '',
+    preferredLanguage: 'en',
+    notifyInApp: true,
+    notifyEmail: false,
+    savedAreas: [],
+    updatedAt: null,
+  };
+
+  const config = getConfig();
+  if (config.supabase.configured) {
+    try {
+      const rows = await supabaseFetch('user_profiles', {
+        query: `?user_id=eq.${encodeURIComponent(user.id)}&limit=1`,
+      });
+      const r = rows?.[0];
+      if (!r) return fallback;
+      return {
+        ...fallback,
+        displayName: r.display_name || fallback.displayName,
+        phone: r.phone || '',
+        preferredLanguage: r.preferred_language || 'en',
+        notifyInApp: Boolean(r.notify_in_app),
+        notifyEmail: Boolean(r.notify_email),
+        savedAreas: Array.isArray(r.saved_areas) ? r.saved_areas : [],
+        updatedAt: r.updated_at,
+      };
+    } catch (err) {
+      console.warn('Supabase getUserProfile failed, falling back to local store:', err.message);
+    }
+  }
+
+  const store = loadLocalStore();
+  const saved = store.profiles?.[user.id];
+  return saved ? { ...fallback, ...saved, email: user.email, role: user.role } : fallback;
+}
+
+export async function upsertUserProfile(user, patch) {
+  const existing = await getUserProfile(user);
+  // Never overwrite existing saved fields with undefined or empty strings unless explicitly valid
+  const next = {
+    userId: user.id,
+    displayName: typeof patch.displayName === 'string' && patch.displayName.trim().length >= 2
+      ? patch.displayName.trim()
+      : existing.displayName,
+    phone: typeof patch.phone === 'string' && patch.phone.trim().length > 0
+      ? patch.phone.trim()
+      : existing.phone,
+    preferredLanguage: patch.preferredLanguage || existing.preferredLanguage || 'en',
+    notifyInApp: typeof patch.notifyInApp === 'boolean' ? patch.notifyInApp : existing.notifyInApp,
+    notifyEmail: typeof patch.notifyEmail === 'boolean' ? patch.notifyEmail : existing.notifyEmail,
+    savedAreas: Array.isArray(patch.savedAreas) ? patch.savedAreas : existing.savedAreas,
+    updatedAt: new Date().toISOString(),
+  };
+
+  const config = getConfig();
+  if (config.supabase.configured) {
+    await supabaseFetch('user_profiles', {
+      method: 'POST',
+      prefer: 'resolution=merge-duplicates,return=representation',
+      body: {
+        user_id: next.userId,
+        display_name: next.displayName,
+        phone: next.phone,
+        preferred_language: next.preferredLanguage,
+        notify_in_app: next.notifyInApp,
+        notify_email: next.notifyEmail,
+        saved_areas: next.savedAreas,
+        updated_at: next.updatedAt,
+      },
+    });
+    return { ...next, email: user.email, role: user.role };
+  }
+
+  const store = loadLocalStore();
+  if (!store.profiles || typeof store.profiles !== 'object') store.profiles = {};
+  store.profiles[user.id] = next;
+  const userIdx = (store.users || []).findIndex((u) => u.id === user.id);
+  if (userIdx !== -1 && next.displayName) {
+    store.users[userIdx] = { ...store.users[userIdx], name: next.displayName };
+  }
+  saveLocalStore(store);
+  return { ...next, email: user.email, role: user.role };
+}
+
+export async function deleteUserAccount(userId) {
+  const config = getConfig();
+  if (config.supabase.configured) {
+    await supabaseFetch('app_users', {
+      method: 'DELETE',
+      query: `?id=eq.${encodeURIComponent(userId)}`,
+    });
+    return { deleted: true };
+  }
+  const store = loadLocalStore();
+  store.users = (store.users || []).filter((u) => u.id !== userId);
+  if (store.profiles) delete store.profiles[userId];
+  saveLocalStore(store);
+  return { deleted: true };
 }
