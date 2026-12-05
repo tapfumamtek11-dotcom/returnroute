@@ -40,8 +40,8 @@ export function getConfig() {
       apiUrl: caimexUrl,
       apiKey: caimexKey,
       model: caimexModel,
-      timeoutMs: Math.max(2000, Math.min(30000, Number(process.env.CAIMEX_TIMEOUT_MS || 12000))),
-      maxRetries: Math.max(0, Math.min(2, Number(process.env.CAIMEX_MAX_RETRIES || 1))),
+      timeoutMs: Math.max(2000, Math.min(30000, Number(process.env.CAIMEX_TIMEOUT_MS || 8500))),
+      maxRetries: Math.max(0, Math.min(2, Number(process.env.CAIMEX_MAX_RETRIES ?? 0))),
     },
     googleMaps: {
       configured: Boolean(googleMapsApiKey),
