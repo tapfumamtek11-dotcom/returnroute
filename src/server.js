@@ -150,12 +150,21 @@ export function createApp() {
     });
   }
 
-  let presentModeEnabled = false;
+  let presentModeEnabled = true;
+  let madnessModeEnabled = false;
 
   function isPresentMode(req) {
     const cookieHeader = String(req?.headers?.cookie || '');
-    const hasCookie = /(?:^|;\s*)rr_present=1(?:;|$)/.test(cookieHeader);
-    return Boolean(presentModeEnabled || hasCookie);
+    if (/(?:^|;\s*)rr_present=0(?:;|$)/.test(cookieHeader)) return false;
+    if (/(?:^|;\s*)rr_present=1(?:;|$)/.test(cookieHeader)) return true;
+    return Boolean(presentModeEnabled);
+  }
+
+  function isMadnessMode(req) {
+    const cookieHeader = String(req?.headers?.cookie || '');
+    if (/(?:^|;\s*)rr_madness=1(?:;|$)/.test(cookieHeader)) return true;
+    if (/(?:^|;\s*)rr_madness=0(?:;|$)/.test(cookieHeader)) return false;
+    return Boolean(madnessModeEnabled);
   }
 
   app.use((req, res, next) => {
@@ -190,14 +199,22 @@ export function createApp() {
   app.use(express.json({ limit: '4mb' }));
 
   const apiLimiter = createRateLimiter({ windowMs: 60_000, max: config.rateLimit.apiPerMin, name: 'api' });
-  const expensiveLimiter = createRateLimiter({
+  const caimexLimiter = createRateLimiter({
     windowMs: 60_000,
-    max: config.rateLimit.expensivePerMin,
-    name: 'ai-and-maps',
+    max: 3,
+    name: 'caimex',
   });
   const authLimiter = createRateLimiter({ windowMs: 60_000, max: 10, name: 'auth' });
 
-  app.use('/api', apiLimiter);
+  function caimexRateLimitMiddleware(req, res, next) {
+    if (isMadnessMode(req)) return next();
+    return caimexLimiter(req, res, next);
+  }
+
+  app.use('/api', (req, res, next) => {
+    if (isMadnessMode(req)) return next();
+    return apiLimiter(req, res, next);
+  });
 
   function getAuthUser(req) {
     const authHeader = req.header('authorization') || '';
@@ -271,6 +288,7 @@ export function createApp() {
       product: 'ReturnRoute',
       seedDemo: cfg.seedDemo,
       presentMode: isPresentMode(req),
+      madnessMode: isMadnessMode(req),
       aiMode: cfg.caimex.configured ? 'caimex' : 'demo',
       aiModel: cfg.caimex.configured ? cfg.caimex.model : null,
       dbMode: cfg.supabase.configured ? 'supabase' : 'local',
@@ -302,7 +320,7 @@ export function createApp() {
     });
   });
 
-  // Presenter Present-Mode Toggle (gates non-CAIMEX external APIs; default OFF)
+  // Presenter Present-Mode Toggle (gates live external APIs; default ON)
   app.post('/api/presenter/present', (req, res) => {
     const code = String(req.body?.code || '').trim();
     if (code !== '4545') {
@@ -313,9 +331,25 @@ export function createApp() {
       'Set-Cookie',
       presentModeEnabled
         ? 'rr_present=1; Path=/; SameSite=Lax; Max-Age=86400'
-        : 'rr_present=0; Path=/; SameSite=Lax; Max-Age=0'
+        : 'rr_present=0; Path=/; SameSite=Lax; Max-Age=86400'
     );
     return res.json({ ok: true, presentMode: presentModeEnabled });
+  });
+
+  // Presenter Madness-Mode Toggle (turns OFF rate limits when ON; default OFF)
+  app.post('/api/presenter/madness', (req, res) => {
+    const code = String(req.body?.code || '').trim();
+    if (code !== '4545') {
+      return res.status(403).json({ error: 'Valid presenter code is required.' });
+    }
+    madnessModeEnabled = Boolean(req.body?.enabled);
+    res.setHeader(
+      'Set-Cookie',
+      madnessModeEnabled
+        ? 'rr_madness=1; Path=/; SameSite=Lax; Max-Age=86400'
+        : 'rr_madness=0; Path=/; SameSite=Lax; Max-Age=0'
+    );
+    return res.json({ ok: true, madnessMode: madnessModeEnabled });
   });
 
   // OpenRouteService (api.heigit.org) / OSRM route proxy (24h cached, gated by Present mode)
@@ -465,14 +499,31 @@ export function createApp() {
     }
   });
 
-  app.post('/api/assess/image-suggest', expensiveLimiter, async (req, res) => {
+  function requireAuthWhenCaimexConfigured(req, res, next) {
     const cfg = getConfig();
     if (cfg.caimex.configured && !getAuthUser(req)) {
-      return res.status(401).json({ error: 'Please sign in to run live AI image suggestions.' });
+      return res.status(401).json({ error: 'Please sign in to run live CAIMEX AI requests.' });
     }
+    return next();
+  }
+
+  app.post('/api/assess/image-suggest', requireAuthWhenCaimexConfigured, caimexRateLimitMiddleware, async (req, res) => {
     const photoCheck = validatePhotoDataUrl(req.body?.photoDataUrl);
     if (!photoCheck.valid) {
       return res.status(400).json({ error: photoCheck.error });
+    }
+    if (!isPresentMode(req)) {
+      return res.json({
+        mode: 'demo',
+        isSuggestion: true,
+        paused: true,
+        disclaimer: 'Presenter mode is OFF; live CAIMEX AI is paused.',
+        suggestion: {
+          description: req.body?.description || 'Boxed parcel (Presenter mode OFF)',
+          category: 'Documents & Parcels',
+          handlingNeeds: ['Keep dry'],
+        },
+      });
     }
     try {
       const result = await suggestCargoFromImage({
@@ -485,15 +536,28 @@ export function createApp() {
     }
   });
 
-  app.post('/api/assess', expensiveLimiter, async (req, res) => {
-    const cfg = getConfig();
-    if (cfg.caimex.configured && !getAuthUser(req)) {
-      return res.status(401).json({ error: 'Please sign in to run live CAIMEX cargo assessments.' });
-    }
-
+  app.post('/api/assess', requireAuthWhenCaimexConfigured, caimexRateLimitMiddleware, async (req, res) => {
     const photoCheck = validatePhotoDataUrl(req.body?.photoDataUrl);
     if (!photoCheck.valid) {
       return res.status(400).json({ error: photoCheck.error });
+    }
+    if (!isPresentMode(req)) {
+      return res.json({
+        mode: 'demo',
+        paused: true,
+        notice: 'Presenter mode is OFF; live CAIMEX assessment is paused.',
+        assessment: {
+          item_category: req.body?.category || 'Documents & Parcels',
+          visible_item_count: null,
+          approximate_dimensions_cm: req.body?.dimensions || null,
+          handling_needs: Array.isArray(req.body?.handlingNeeds) ? req.body.handlingNeeds : ['Keep dry'],
+          prohibited_or_uncertain_hazards: [],
+          suitable_vehicle_types: ['Sedan Boot', 'Hatchback / Station Wagon', 'Pickup Bakkie (Covered)'],
+          confidence: 'low',
+          assumptions: ['Presenter mode is OFF; enable Present mode for live CAIMEX analysis.'],
+          clarifying_questions: [],
+        },
+      });
     }
 
     try {
@@ -777,7 +841,7 @@ export function createApp() {
     }
   });
 
-  app.post('/api/requests/:id/location', requireAuth, expensiveLimiter, async (req, res) => {
+  app.post('/api/requests/:id/location', requireAuth, async (req, res) => {
     const schema = z.object({
       sharingEnabled: z.boolean(),
       lat: z.number().min(-90).max(90).nullable().optional(),
