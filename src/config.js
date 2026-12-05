@@ -12,6 +12,7 @@ export function getConfig() {
   const supabaseServiceKey = (process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
 
   const googleMapsApiKey = (process.env.GOOGLE_MAPS_API_KEY || '').trim();
+  const orsApiKey = (process.env.OPENROUTESERVICE_API_KEY || '').trim();
 
   const caimexConfigured = Boolean(caimexUrl && caimexKey && caimexModel);
   const supabaseConfigured = Boolean(supabaseUrl && supabaseAnonKey && supabaseServiceKey);
@@ -46,6 +47,12 @@ export function getConfig() {
       configured: Boolean(googleMapsApiKey),
       apiKey: googleMapsApiKey,
       timeoutMs: 6000,
+    },
+    openRouteService: {
+      configured: Boolean(orsApiKey),
+      apiKey: orsApiKey,
+      endpoint: 'https://api.heigit.org/v2/directions/driving-car/geojson',
+      timeoutMs: 8000,
     },
     supabase: {
       configured: supabaseConfigured,

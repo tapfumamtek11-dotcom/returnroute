@@ -152,6 +152,12 @@ export function createApp() {
 
   let presentModeEnabled = false;
 
+  function isPresentMode(req) {
+    const cookieHeader = String(req?.headers?.cookie || '');
+    const hasCookie = /(?:^|;\s*)rr_present=1(?:;|$)/.test(cookieHeader);
+    return Boolean(presentModeEnabled || hasCookie);
+  }
+
   app.use((req, res, next) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('X-Frame-Options', 'DENY');
@@ -258,13 +264,13 @@ export function createApp() {
   });
 
   // Health & public platform capabilities (never leaks server secrets)
-  app.get('/api/health', (_req, res) => {
+  app.get('/api/health', (req, res) => {
     const cfg = getConfig();
     res.json({
       ok: true,
       product: 'ReturnRoute',
       seedDemo: cfg.seedDemo,
-      presentMode: presentModeEnabled,
+      presentMode: isPresentMode(req),
       aiMode: cfg.caimex.configured ? 'caimex' : 'demo',
       aiModel: cfg.caimex.configured ? cfg.caimex.model : null,
       dbMode: cfg.supabase.configured ? 'supabase' : 'local',
@@ -303,6 +309,12 @@ export function createApp() {
       return res.status(403).json({ error: 'Valid presenter code is required.' });
     }
     presentModeEnabled = Boolean(req.body?.enabled);
+    res.setHeader(
+      'Set-Cookie',
+      presentModeEnabled
+        ? 'rr_present=1; Path=/; SameSite=Lax; Max-Age=86400'
+        : 'rr_present=0; Path=/; SameSite=Lax; Max-Age=0'
+    );
     return res.json({ ok: true, presentMode: presentModeEnabled });
   });
 
@@ -312,7 +324,7 @@ export function createApp() {
     const destination = String(req.query.destination || '').trim();
     const stopsRaw = String(req.query.stops || '').trim();
     const stops = stopsRaw ? stopsRaw.split(',').map((s) => s.trim()).filter(Boolean) : [];
-    if (!presentModeEnabled) {
+    if (!isPresentMode(req)) {
       return res.json({
         configured: false,
         available: false,
@@ -342,7 +354,7 @@ export function createApp() {
     if (!town) {
       return res.status(400).json({ error: 'Please provide a town name.' });
     }
-    if (!presentModeEnabled) {
+    if (!isPresentMode(req)) {
       return res.json({
         available: false,
         mode: 'disabled',
@@ -365,7 +377,7 @@ export function createApp() {
     if (!q) {
       return res.status(400).json({ error: 'Please provide a place query.' });
     }
-    if (!presentModeEnabled) {
+    if (!isPresentMode(req)) {
       return res.json({
         available: false,
         mode: 'disabled',
@@ -682,7 +694,7 @@ export function createApp() {
         ? (Date.now() - new Date(tracking.recordedAt).getTime()) > 15 * 60 * 1000
         : false;
 
-      const [route, pickupWeather, destinationWeather] = presentModeEnabled
+      const [route, pickupWeather, destinationWeather] = isPresentMode(req)
         ? await Promise.all([
             getRouteMetrics(current.pickupTown, current.destinationTown, trip?.stops || []).catch(() => ({
               mode: 'unavailable',
