@@ -34,8 +34,19 @@ function escapeHtml(str) {
 }
 
 function switchView(viewName) {
-  const validViews = ['explore', 'sender', 'operator', 'safety', 'auth', 'presenter'];
-  const safeView = validViews.includes(viewName) ? viewName : 'explore';
+  const validViews = [
+    'overview',
+    'explore',
+    'sender',
+    'deliveries',
+    'operator',
+    'messages',
+    'notifications',
+    'safety',
+    'auth',
+    'presenter',
+  ];
+  const safeView = validViews.includes(viewName) ? viewName : 'overview';
   $$('.view').forEach((v) => v.classList.remove('is-active'));
   $$('.rail-btn, .mobile-nav-btn').forEach((b) => {
     b.classList.toggle('is-active', b.dataset.view === safeView);
@@ -43,14 +54,23 @@ function switchView(viewName) {
 
   const target = $(`#view-${safeView}`);
   if (target) target.classList.add('is-active');
+  const shell = $('.workspace-shell');
+  if (shell) shell.classList.toggle('is-overview-active', safeView === 'overview');
   localStorage.setItem('returnroute-active-view', safeView);
 
+  if (safeView === 'overview') renderOverviewAndContext();
   if (safeView === 'explore') {
     loadTrips();
+    loadTrackingWorkspace();
+    if (mapLibreMap) setTimeout(() => mapLibreMap.resize(), 60);
     if (leafletMap) setTimeout(() => leafletMap.invalidateSize(), 50);
   }
   if (safeView === 'sender') loadSenderRequests();
+  if (safeView === 'deliveries') loadDeliveriesAndContext();
   if (safeView === 'operator') loadOperatorRequests();
+  if (safeView === 'messages') loadMessagesWorkspace();
+  if (safeView === 'notifications') loadNotificationsView();
+  if (safeView === 'auth' && state.user) loadAccountProfile();
 }
 
 function setSenderTab(tab) {
@@ -173,6 +193,7 @@ async function initApp() {
   try {
     const health = await apiFetch('/api/health');
     state.health = health;
+    syncPresentModeUI(Boolean(health.presentMode));
 
     const aiPill = $('#ai-mode-pill');
     if (health.aiMode === 'caimex') {
@@ -187,7 +208,7 @@ async function initApp() {
       applyDemoAuthVisibility(localStorage.getItem('returnroute-hide-demo') === 'true');
     }
 
-    initLeafletMap();
+    initMapLibreGlobe();
 
     populateSelect($('#pickupTown'), health.towns, 'Harare');
     populateSelect($('#destinationTown'), health.towns, 'Gweru');
@@ -205,33 +226,45 @@ async function initApp() {
       aiPill.className = 'pill pill-demo';
     }
     showToast(`Startup warning: ${err.message}`);
-    initLeafletMap();
+    initMapLibreGlobe();
   }
 
   setSenderTab(localStorage.getItem('returnroute-sender-tab') || 'new');
   setAuthTab(localStorage.getItem('returnroute-auth-tab') || 'login');
+  applyLanguage(localStorage.getItem('returnroute-lang') || 'en', false);
   await restoreSession();
   await Promise.allSettled([
     loadTrips(),
     loadSenderRequests(),
     loadOperatorRequests(),
+    loadNotificationsView(),
+    loadAccountProfile(),
     loadPromptTransparency(),
   ]);
 
   const routeViewMap = {
+    '/': 'overview',
+    '/overview': 'overview',
     '/map': 'explore',
+    '/tracking': 'explore',
     '/explore': 'explore',
     '/send': 'sender',
     '/sender': 'sender',
+    '/deliveries': 'deliveries',
     '/operator': 'operator',
     '/trips': 'operator',
+    '/messages': 'messages',
+    '/notifications': 'notifications',
     '/safety': 'safety',
+    '/support': 'safety',
     '/auth': 'auth',
+    '/account': 'auth',
   };
   const pathView = routeViewMap[window.location.pathname.toLowerCase()];
-  const savedView = pathView || localStorage.getItem('returnroute-active-view') || 'explore';
+  const savedView = pathView || localStorage.getItem('returnroute-active-view') || 'overview';
   const canRestorePresenter = savedView !== 'presenter' || sessionStorage.getItem('returnroute-presenter-unlocked') === 'true';
-  switchView(canRestorePresenter ? savedView : 'explore');
+  switchView(canRestorePresenter ? savedView : 'overview');
+  renderOverviewAndContext();
 
   if ('serviceWorker' in navigator && window.location.protocol !== 'file:') {
     navigator.serviceWorker.register('/sw.js').catch(() => {});
@@ -434,8 +467,10 @@ function updateFloatingTripCard(trip) {
     activeLine.classList.add('is-active-route');
   }
 
-  // Fetch cached corridor route metrics
-  fetchRouteMetrics(trip.origin, trip.destination);
+  // Fetch cached corridor route metrics & route weather
+  fetchRouteMetrics(trip.origin, trip.destination, trip.stops || []);
+  loadRouteWeatherPreview(trip.origin, trip.destination, trip.departureDate);
+  if (typeof renderOverviewAndContext === 'function') renderOverviewAndContext();
 }
 
 const ZIMBABWE_TOWN_COORDS = {
@@ -458,8 +493,207 @@ const ZIMBABWE_TOWN_COORDS = {
 };
 
 const CORE_CORRIDOR_PINS = ['Harare', 'Bulawayo', 'Gweru', 'Mutare', 'Masvingo', 'Kadoma', 'Kwekwe', 'Kariba', 'Victoria Falls', 'Beitbridge'];
+let mapLibreMap = null;
+let mapLibreMode = '3d'; // '3d' | '2d'
 let leafletMap = null;
 let leafletRouteLayer = null;
+
+function buildMapLibreStyle(isLight) {
+  return {
+    version: 8,
+    projection: { type: mapLibreMode === '2d' ? 'mercator' : 'globe' },
+    sky: isLight
+      ? { 'sky-color': '#dfe5ef', 'horizon-color': '#f3f2ed', 'fog-color': '#e8e6df', 'atmosphere-blend': ['interpolate', ['linear'], ['zoom'], 0, 1, 5, 0.2] }
+      : { 'sky-color': '#060913', 'horizon-color': '#122244', 'fog-color': '#0b1020', 'atmosphere-blend': ['interpolate', ['linear'], ['zoom'], 0, 1, 5, 0.3] },
+    sources: {
+      osm: {
+        type: 'raster',
+        tiles: ['https://tile.openstreetmap.org/{z}/{x}/{y}.png'],
+        tileSize: 256,
+        attribution: '&copy; OpenStreetMap contributors',
+      },
+    },
+    layers: [
+      {
+        id: 'bg-space',
+        type: 'background',
+        paint: { 'background-color': isLight ? '#e4e7ee' : '#07090f' },
+      },
+      {
+        id: 'osm-tiles',
+        type: 'raster',
+        source: 'osm',
+        paint: isLight
+          ? { 'raster-saturation': -0.15, 'raster-brightness-max': 0.98, 'raster-contrast': 0.05 }
+          : { 'raster-saturation': -0.55, 'raster-brightness-min': 0.04, 'raster-brightness-max': 0.36, 'raster-contrast': 0.32, 'raster-hue-rotate': 185 },
+      },
+    ],
+  };
+}
+
+function addMapLibreCustomLayers(isLight) {
+  if (!mapLibreMap || mapLibreMap.getSource('rr-route-source')) return;
+  const townFeatures = CORE_CORRIDOR_PINS.map((town) => {
+    const coords = ZIMBABWE_TOWN_COORDS[town];
+    if (!coords) return null;
+    return {
+      type: 'Feature',
+      properties: {
+        town,
+        isHub: ['Harare', 'Bulawayo', 'Gweru'].includes(town),
+      },
+      geometry: { type: 'Point', coordinates: [coords[1], coords[0]] },
+    };
+  }).filter(Boolean);
+
+  mapLibreMap.addSource('rr-route-source', {
+    type: 'geojson',
+    data: { type: 'FeatureCollection', features: [] },
+  });
+  mapLibreMap.addLayer({
+    id: 'rr-route-line',
+    type: 'line',
+    source: 'rr-route-source',
+    paint: {
+      'line-color': isLight ? '#9e7c44' : '#dfc08a',
+      'line-width': 4,
+      'line-dasharray': [2, 1.5],
+      'line-opacity': 0.92,
+    },
+  });
+
+  mapLibreMap.addSource('rr-towns-source', {
+    type: 'geojson',
+    data: { type: 'FeatureCollection', features: townFeatures },
+  });
+  mapLibreMap.addLayer({
+    id: 'rr-towns-circle',
+    type: 'circle',
+    source: 'rr-towns-source',
+    paint: {
+      'circle-radius': ['case', ['get', 'isHub'], 7, 5],
+      'circle-color': ['case', ['get', 'isHub'], '#34c76a', '#c9a96e'],
+      'circle-stroke-width': 2,
+      'circle-stroke-color': isLight ? '#ffffff' : '#0b1020',
+    },
+  });
+
+  mapLibreMap.addSource('rr-live-source', {
+    type: 'geojson',
+    data: { type: 'FeatureCollection', features: [] },
+  });
+  mapLibreMap.addLayer({
+    id: 'rr-live-circle',
+    type: 'circle',
+    source: 'rr-live-source',
+    paint: {
+      'circle-radius': 8,
+      'circle-color': '#34c76a',
+      'circle-stroke-width': 2.5,
+      'circle-stroke-color': '#ffffff',
+    },
+  });
+
+  mapLibreMap.on('click', 'rr-towns-circle', (e) => {
+    const town = e.features?.[0]?.properties?.town;
+    if (!town) return;
+    const next = state.searchQuery.trim().toLowerCase() === town.toLowerCase() ? '' : town;
+    applyCorridorFilter(next);
+  });
+  mapLibreMap.on('mouseenter', 'rr-towns-circle', () => {
+    mapLibreMap.getCanvas().style.cursor = 'pointer';
+  });
+  mapLibreMap.on('mouseleave', 'rr-towns-circle', () => {
+    mapLibreMap.getCanvas().style.cursor = '';
+  });
+}
+
+function setMapProjectionMode(mode, fly = true) {
+  mapLibreMode = mode === '2d' ? '2d' : '3d';
+  const btn3d = $('#map-mode-3d');
+  const btn2d = $('#map-mode-2d');
+  if (btn3d) {
+    btn3d.classList.toggle('is-active', mapLibreMode === '3d');
+    btn3d.setAttribute('aria-pressed', String(mapLibreMode === '3d'));
+  }
+  if (btn2d) {
+    btn2d.classList.toggle('is-active', mapLibreMode === '2d');
+    btn2d.setAttribute('aria-pressed', String(mapLibreMode === '2d'));
+  }
+  if ($('#map-mode-badge')) {
+    $('#map-mode-badge').textContent = mapLibreMode === '2d'
+      ? 'MapLibre 2D Map · OpenStreetMap'
+      : 'MapLibre 3D Globe · OpenStreetMap';
+  }
+  if (!mapLibreMap) return;
+  try {
+    mapLibreMap.setProjection({ type: mapLibreMode === '2d' ? 'mercator' : 'globe' });
+    if (fly) {
+      mapLibreMap.flyTo({
+        center: [29.1549, -19.0154],
+        zoom: mapLibreMode === '2d' ? 6.2 : 2.9,
+        pitch: mapLibreMode === '2d' ? 0 : 18,
+        duration: 900,
+      });
+    }
+  } catch {
+    // Ignore projection transition if style still loading
+  }
+}
+
+function initMapLibreGlobe() {
+  if (mapLibreMap) return;
+  const globeEl = $('#maplibre-globe-canvas');
+  const leafletEl = $('#leaflet-map-canvas');
+  const svg = $('#schematic-map-svg');
+
+  if (!globeEl || !window.maplibregl) {
+    if (globeEl) globeEl.hidden = true;
+    initLeafletMap();
+    return;
+  }
+
+  try {
+    const isLight = document.documentElement.getAttribute('data-theme') === 'light';
+    globeEl.hidden = false;
+    if (leafletEl) leafletEl.hidden = true;
+    if (svg) svg.hidden = true;
+
+    mapLibreMap = new window.maplibregl.Map({
+      container: 'maplibre-globe-canvas',
+      style: buildMapLibreStyle(isLight),
+      center: [29.1549, -19.0154],
+      zoom: 2.9,
+      minZoom: 1.5,
+      maxZoom: 15,
+      pitch: 18,
+      attributionControl: true,
+    });
+
+    mapLibreMap.on('load', () => {
+      addMapLibreCustomLayers(document.documentElement.getAttribute('data-theme') === 'light');
+      const selected = state.trips.find((t) => t.id === state.selectedTripId);
+      if (selected) updateLeafletTripRoute(selected);
+    });
+
+    // Smoothly transition between 3D Globe and 2D flat map on zoom threshold
+    mapLibreMap.on('zoomend', () => {
+      const z = mapLibreMap.getZoom();
+      if (z >= 4.8 && mapLibreMode === '3d') {
+        setMapProjectionMode('2d', false);
+      } else if (z < 4.5 && mapLibreMode === '2d') {
+        setMapProjectionMode('3d', false);
+      }
+    });
+  } catch {
+    mapLibreMap = null;
+    if (globeEl) globeEl.hidden = true;
+    initLeafletMap();
+  }
+}
+
+$('#map-mode-3d')?.addEventListener('click', () => setMapProjectionMode('3d', true));
+$('#map-mode-2d')?.addEventListener('click', () => setMapProjectionMode('2d', true));
 
 function initLeafletMap() {
   if (leafletMap) return;
@@ -521,12 +755,22 @@ function initLeafletMap() {
 }
 
 function updateLeafletTripRoute(trip) {
-  if (!leafletMap || !leafletRouteLayer || !trip) return;
-  leafletRouteLayer.clearLayers();
-
+  if (!trip) return;
   const towns = [trip.origin, ...(trip.stops || []), trip.destination];
   const points = towns.map((t) => ZIMBABWE_TOWN_COORDS[t]).filter(Boolean);
   if (points.length < 2) return;
+
+  if (mapLibreMap && mapLibreMap.getSource('rr-route-source')) {
+    const lngLatCoords = points.map(([lat, lng]) => [lng, lat]);
+    mapLibreMap.getSource('rr-route-source').setData({
+      type: 'FeatureCollection',
+      features: [{ type: 'Feature', geometry: { type: 'LineString', coordinates: lngLatCoords } }],
+    });
+    return;
+  }
+
+  if (!leafletMap || !leafletRouteLayer) return;
+  leafletRouteLayer.clearLayers();
 
   const isLight = document.documentElement.getAttribute('data-theme') === 'light';
   const lineColor = isLight ? '#9e7c44' : '#dfc08a';
@@ -548,8 +792,9 @@ function updateLeafletTripRoute(trip) {
 
 const routeMetricsCache = new Map();
 
-async function fetchRouteMetrics(origin, destination) {
-  const cacheKey = `${origin}|${destination}`;
+async function fetchRouteMetrics(origin, destination, stops = []) {
+  const stopKey = Array.isArray(stops) ? stops.join(',') : '';
+  const cacheKey = `${origin}|${stopKey}|${destination}`;
   const isStillSelected = () => {
     const active = state.trips.find((t) => t.id === state.selectedTripId);
     return !active || (active.origin === origin && active.destination === destination);
@@ -563,29 +808,25 @@ async function fetchRouteMetrics(origin, destination) {
   }
   try {
     const data = await apiFetch(
-      `/api/maps/route?origin=${encodeURIComponent(origin)}&destination=${encodeURIComponent(destination)}`
+      `/api/maps/route?origin=${encodeURIComponent(origin)}&destination=${encodeURIComponent(destination)}&stops=${encodeURIComponent(stopKey)}`
     );
-    if (data.mode !== 'schematic_fallback' && data.distanceText && data.durationText) {
+    if (data.mode === 'openrouteservice' && data.distanceText && data.durationText) {
       routeMetricsCache.set(cacheKey, data);
     }
     if (data.distanceText && data.durationText && isStillSelected()) {
       $('#map-route-badge').textContent = `${origin} → ${destination} · ${data.distanceText} (${data.durationText})`;
     }
-    if (googleDirectionsRenderer && window.google?.maps) {
-      const ds = new window.google.maps.DirectionsService();
-      ds.route(
-        {
-          origin: `${origin}, Zimbabwe`,
-          destination: `${destination}, Zimbabwe`,
-          travelMode: window.google.maps.TravelMode.DRIVING,
-        },
-        (result, status) => {
-          if (status === 'OK') googleDirectionsRenderer.setDirections(result);
-        }
-      );
+    if (Array.isArray(data.geometry) && data.geometry.length >= 2 && leafletMap && leafletRouteLayer && isStillSelected()) {
+      leafletRouteLayer.clearLayers();
+      const isLight = document.documentElement.getAttribute('data-theme') === 'light';
+      window.L.polyline(data.geometry, {
+        color: isLight ? '#9e7c44' : '#dfc08a',
+        weight: 4.5,
+        opacity: 0.92,
+      }).addTo(leafletRouteLayer);
     }
   } catch {
-    // Schematic badge remains intact
+    // Route badge remains intact
   }
 }
 
@@ -657,6 +898,10 @@ function applyMapTransform() {
 }
 
 $('#map-zoom-in')?.addEventListener('click', () => {
+  if (mapLibreMap) {
+    mapLibreMap.zoomIn({ duration: 350 });
+    return;
+  }
   if (leafletMap) {
     leafletMap.zoomIn();
     return;
@@ -666,6 +911,10 @@ $('#map-zoom-in')?.addEventListener('click', () => {
 });
 
 $('#map-zoom-out')?.addEventListener('click', () => {
+  if (mapLibreMap) {
+    mapLibreMap.zoomOut({ duration: 350 });
+    return;
+  }
   if (leafletMap) {
     leafletMap.zoomOut();
     return;
@@ -675,6 +924,10 @@ $('#map-zoom-out')?.addEventListener('click', () => {
 });
 
 $('#map-reset-view')?.addEventListener('click', () => {
+  if (mapLibreMap) {
+    setMapProjectionMode('3d', true);
+    return;
+  }
   if (leafletMap) {
     leafletMap.setView([-19.0154, 29.1549], 6);
     return;
@@ -780,6 +1033,50 @@ $('#clear-photo-btn').addEventListener('click', () => {
   state.photoDataUrl = null;
   $('#cargoPhoto').value = '';
   $('#photo-preview-wrap').hidden = true;
+  if ($('#ai-photo-status')) {
+    $('#ai-photo-status').hidden = true;
+    $('#ai-photo-status').textContent = '';
+  }
+});
+
+$('#ai-suggest-photo-btn')?.addEventListener('click', async () => {
+  if (!state.photoDataUrl) return;
+  const btn = $('#ai-suggest-photo-btn');
+  const statusEl = $('#ai-photo-status');
+  btn.disabled = true;
+  btn.textContent = 'Analyzing...';
+  try {
+    const res = await apiFetch('/api/assess/image-suggest', {
+      method: 'POST',
+      body: JSON.stringify({
+        photoDataUrl: state.photoDataUrl,
+        description: $('#description')?.value.trim() || '',
+      }),
+    });
+    const sug = res.suggestion || {};
+    if (sug.suggestedCategory && $('#category')) {
+      const hasOpt = Array.from($('#category').options).some((o) => o.value === sug.suggestedCategory);
+      if (hasOpt) $('#category').value = sug.suggestedCategory;
+    }
+    if (sug.suggestedDescription && $('#description') && !$('#description').value.trim()) {
+      $('#description').value = sug.suggestedDescription;
+    }
+    if (statusEl) {
+      const warn = (sug.uncertainConcerns || []).join(' ');
+      statusEl.textContent = `${res.badge} (Editable suggestion — please review & confirm weight/dimensions manually): ${sug.suggestedPackaging || ''} ${warn}`;
+      statusEl.hidden = false;
+    }
+    showToast('AI package suggestions loaded. Please review and edit before submitting.');
+  } catch (err) {
+    if (statusEl) {
+      statusEl.textContent = `AI suggestion unavailable (${err.message}). You can still fill the form manually.`;
+      statusEl.hidden = false;
+    }
+    showToast(err.message);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Suggest Details (AI)';
+  }
 });
 
 // Sender form submission -> Assess & Match
@@ -910,30 +1207,44 @@ function renderMatches(matches) {
   if (!matches.length) {
     list.innerHTML = `
       <div class="alert alert-warn">
-        No open trips currently match ${escapeHtml(state.currentInput.pickupTown)} → ${escapeHtml(state.currentInput.destinationTown)} with sufficient capacity.
-        Try listing a matching trip in the Operator tab.
+        <p style="margin:0 0 0.5rem;">No open trips currently match ${escapeHtml(state.currentInput.pickupTown)} → ${escapeHtml(state.currentInput.destinationTown)} with sufficient capacity.</p>
+        <div class="btn-row">
+          <button type="button" class="btn btn-sm btn-outline" id="adjust-clear-deadline-btn">Clear Deadline &amp; Re-Check</button>
+          <button type="button" class="btn btn-sm btn-ghost" data-goto="explore">Browse All Corridors</button>
+        </div>
       </div>
     `;
+    $('#adjust-clear-deadline-btn')?.addEventListener('click', () => {
+      if ($('#deadline')) $('#deadline').value = '';
+      runAssessmentFlow();
+    });
     return;
   }
 
   const confirmed = $('#confirm-assessment-cb').checked;
 
   list.innerHTML = matches
-    .map(
-      (m) => `
+    .map((m) => {
+      const dp = m.driverProfile || {};
+      const cleanName = hideDemo ? m.trip.operatorName.replace(/\s*\(Demo\)$/i, '') : m.trip.operatorName;
+      const verBadge = dp.verificationStatus || (m.trip.isDemo && hideDemo ? 'Registered Operator' : m.trip.operatorBadge);
+      const completed = Number(dp.completedDeliveries || 0);
+      const stopsLabel = m.trip.stops?.length ? m.trip.stops.join(' → ') : 'Direct route';
+      return `
       <div class="match-item">
         <div class="card-top-row">
-          <strong>${escapeHtml(m.trip.origin)} → ${escapeHtml(m.trip.destination)} (${escapeHtml(m.trip.departureDate)})</strong>
+          <strong>${escapeHtml(cleanName)} · ${escapeHtml(m.trip.origin)} → ${escapeHtml(m.trip.destination)}</strong>
           <span class="badge badge-ai">Match ${m.matchScore}%</span>
         </div>
         <p class="small">
-          <strong>${escapeHtml(m.trip.vehicleType)}</strong> · ${escapeHtml(m.trip.vehicleLabel)} ·
-          <span class="badge badge-neutral">${escapeHtml(m.trip.isDemo && hideDemo ? 'Independent Operator' : m.trip.operatorBadge)}</span>
+          <strong>${escapeHtml(m.trip.vehicleType)}</strong> (${escapeHtml(m.trip.vehicleLabel)}) ·
+          <span class="badge badge-neutral">${escapeHtml(verBadge)}</span>
+          ${completed > 0 ? ` · <span>${completed} completed</span>` : ''}
         </p>
         <p class="small">
+          <strong>Pickup:</strong> ${escapeHtml(m.trip.departureDate)} (${escapeHtml(m.trip.departureWindow)}) ·
           <strong>Capacity:</strong> ${escapeHtml(m.trip.availableCapacityKg)} kg ·
-          <strong>Indicative Estimate:</strong> $${escapeHtml(m.trip.indicativePriceUsd)} USD${m.trip.isDemo && !hideDemo ? ' (Demo · No live payment)' : ''}
+          <strong>Quote:</strong> $${escapeHtml(m.trip.indicativePriceUsd)} USD${m.trip.isDemo && !hideDemo ? ' (Demo · Indicative)' : ' (Indicative)'}
         </p>
         <ul class="clean-list small">
           ${m.reasons.map((r) => `<li>${escapeHtml(r)}</li>`).join('')}
@@ -943,17 +1254,24 @@ function renderMatches(matches) {
             ? `<div class="alert alert-warn small" style="margin-top:0.5rem;">${m.warnings.map(escapeHtml).join(' ')}</div>`
             : ''
         }
-        <button
-          type="button"
-          class="btn btn-primary btn-sm book-trip-btn"
-          data-trip-id="${escapeHtml(m.trip.id)}"
-          ${confirmed ? '' : 'disabled title="Confirm the cargo assessment above before booking"'}
-        >
-          ${confirmed ? 'Select & Submit Request' : 'Confirm Assessment Above to Book'}
-        </button>
+        <div class="driver-detail-box small" id="driver-details-${escapeHtml(m.trip.id)}" hidden>
+          <p style="margin:0 0 0.25rem;"><strong>Planned Stops:</strong> ${escapeHtml(stopsLabel)}</p>
+          <p style="margin:0;"><strong>Handling &amp; Restrictions:</strong> ${escapeHtml(m.trip.cargoRestrictions || 'Standard dry cargo')}</p>
+        </div>
+        <div class="btn-row" style="margin-top:0.6rem;">
+          <button type="button" class="btn btn-sm btn-outline view-driver-details-btn" data-trip-id="${escapeHtml(m.trip.id)}">View Details</button>
+          <button
+            type="button"
+            class="btn btn-primary btn-sm book-trip-btn"
+            data-trip-id="${escapeHtml(m.trip.id)}"
+            ${confirmed ? '' : 'disabled title="Confirm the cargo assessment above before booking"'}
+          >
+            ${confirmed ? 'Request Booking' : 'Confirm Assessment Above to Book'}
+          </button>
+        </div>
       </div>
-    `
-    )
+    `;
+    })
     .join('');
 }
 
@@ -962,6 +1280,15 @@ $('#confirm-assessment-cb').addEventListener('change', () => {
 });
 
 $('#matches-list').addEventListener('click', async (e) => {
+  const detailsBtn = e.target.closest('.view-driver-details-btn');
+  if (detailsBtn) {
+    const panel = document.getElementById(`driver-details-${detailsBtn.dataset.tripId}`);
+    if (panel) {
+      panel.hidden = !panel.hidden;
+      detailsBtn.textContent = panel.hidden ? 'View Details' : 'Hide Details';
+    }
+    return;
+  }
   const btn = e.target.closest('.book-trip-btn');
   if (!btn) return;
   if (!$('#confirm-assessment-cb').checked) {
@@ -1023,6 +1350,8 @@ async function loadSenderRequests() {
   }
   try {
     const { requests } = await apiFetch('/api/requests');
+    state.requests = requests || [];
+    renderOverviewAndContext();
     if (!requests.length) {
       list.innerHTML = '<p class="muted small">No delivery requests yet.</p>';
       return;
@@ -1140,6 +1469,8 @@ async function loadOperatorRequests() {
   }
   try {
     const { requests } = await apiFetch('/api/requests');
+    state.requests = requests || [];
+    renderOverviewAndContext();
 
     // Update Operator KPI wells
     if ($('#op-kpi-trips')) {
@@ -1308,6 +1639,19 @@ function applyTheme(theme) {
       : `${SUN_ICON_SVG}<span>Light</span>`;
     btn.setAttribute('aria-pressed', String(next === 'light'));
   }
+  if (mapLibreMap) {
+    try {
+      const isLight = next === 'light';
+      mapLibreMap.setStyle(buildMapLibreStyle(isLight));
+      mapLibreMap.once('style.load', () => {
+        addMapLibreCustomLayers(isLight);
+        const selected = state.trips.find((t) => t.id === state.selectedTripId);
+        if (selected) updateLeafletTripRoute(selected);
+      });
+    } catch {
+      // Ignore if style update deferred
+    }
+  }
   const selected = state.trips.find((t) => t.id === state.selectedTripId);
   if (selected && typeof updateLeafletTripRoute === 'function') {
     updateLeafletTripRoute(selected);
@@ -1349,6 +1693,41 @@ $('#master-demo-toggle-btn')?.addEventListener('click', () => {
   renderExploreTrips();
   if (state.currentMatches?.length) renderMatches(state.currentMatches);
   showToast(!currentlyHidden ? 'All demo indicators hidden.' : 'Demo indicators restored.');
+});
+
+function syncPresentModeUI(enabled) {
+  state.presentMode = Boolean(enabled);
+  const btn = $('#present-mode-toggle-btn');
+  const statusEl = $('#present-mode-status');
+  if (btn) {
+    btn.textContent = state.presentMode ? 'Present: ON' : 'Present: OFF';
+    btn.className = state.presentMode ? 'btn btn-primary' : 'btn btn-outline';
+    btn.setAttribute('aria-pressed', String(state.presentMode));
+  }
+  if (statusEl) {
+    statusEl.textContent = state.presentMode
+      ? 'Present ON: Open-Meteo Weather, Open-Meteo Geocoding, and Road Routing APIs are active (CAIMEX remains independent).'
+      : 'Default OFF: External Weather, Geocoding, and Road Routing APIs are paused (CAIMEX remains independent).';
+  }
+}
+
+$('#present-mode-toggle-btn')?.addEventListener('click', async () => {
+  const next = !state.presentMode;
+  try {
+    const res = await apiFetch('/api/presenter/present', {
+      method: 'POST',
+      body: JSON.stringify({ enabled: next, code: '4545' }),
+    });
+    syncPresentModeUI(Boolean(res.presentMode));
+    const selected = (state.trips || []).find((t) => t.id === state.selectedTripId);
+    if (selected) {
+      updateLeafletTripRoute(selected);
+      loadRouteWeatherPreview(selected.origin, selected.destination, selected.departureDate);
+    }
+    showToast(res.presentMode ? 'Present mode ON — live external APIs enabled.' : 'Present mode OFF — external APIs paused.');
+  } catch (err) {
+    showToast(err.message || 'Unable to update Present mode.', true);
+  }
 });
 
 $('#presenter-reset-btn')?.addEventListener('click', () => $('#demo-reset-btn')?.click());
@@ -1475,5 +1854,743 @@ $$('[data-sender-tab]').forEach((btn) =>
 );
 $('#refresh-sender-requests').addEventListener('click', loadSenderRequests);
 $('#refresh-op-requests').addEventListener('click', loadOperatorRequests);
+$('#refresh-notifs-btn')?.addEventListener('click', loadNotificationsView);
+$('#refresh-messages-btn')?.addEventListener('click', loadMessagesWorkspace);
+
+let activeChatRequestId = null;
+
+function openBookingChat(requestId) {
+  activeChatRequestId = requestId;
+  switchView('messages');
+}
+
+async function loadMessagesWorkspace() {
+  const listEl = $('#msg-convo-list');
+  const threadEl = $('#msg-thread-list');
+  const sendForm = $('#msg-send-form');
+  const offerForm = $('#msg-offer-form');
+  if (!listEl || !threadEl) return;
+
+  if (!state.user) {
+    listEl.innerHTML = '<p class="muted small">Sign in to view booking conversations.</p>';
+    threadEl.innerHTML = '<p class="muted small">Choose a booking on the left to view messages and offers.</p>';
+    if (sendForm) sendForm.hidden = true;
+    if (offerForm) offerForm.hidden = true;
+    return;
+  }
+
+  try {
+    const { requests } = await apiFetch('/api/requests');
+    state.requests = requests || [];
+    if (!state.requests.length) {
+      listEl.innerHTML = '<p class="muted small">No active bookings yet.</p>';
+      threadEl.innerHTML = '<p class="muted small">Conversations appear once you have a booking.</p>';
+      if (sendForm) sendForm.hidden = true;
+      if (offerForm) offerForm.hidden = true;
+      return;
+    }
+
+    if (!activeChatRequestId || !state.requests.some((r) => r.id === activeChatRequestId)) {
+      activeChatRequestId = state.requests[0].id;
+    }
+
+    listEl.innerHTML = state.requests
+      .map(
+        (r) => `
+        <button type="button" class="roster-item ${r.id === activeChatRequestId ? 'is-selected' : ''}" data-chat-req="${escapeHtml(r.id)}">
+          <span class="roster-meta">
+            <span class="roster-route">${escapeHtml(r.pickupTown)} → ${escapeHtml(r.destinationTown)}</span>
+            <span class="roster-sub">${escapeHtml(r.publicRef || r.id)} · ${escapeHtml(r.status.replace('_', ' '))}</span>
+          </span>
+        </button>`
+      )
+      .join('');
+
+    await loadBookingThread(activeChatRequestId);
+  } catch (err) {
+    listEl.innerHTML = `<p class="muted small">Unable to load conversations: ${escapeHtml(err.message)}</p>`;
+  }
+}
+
+async function loadBookingThread(requestId) {
+  const threadEl = $('#msg-thread-list');
+  const titleEl = $('#msg-thread-title');
+  const statusEl = $('#msg-thread-status');
+  const sendForm = $('#msg-send-form');
+  const offerForm = $('#msg-offer-form');
+  if (!threadEl) return;
+
+  try {
+    const { booking, messages } = await apiFetch(`/api/requests/${encodeURIComponent(requestId)}/messages`);
+    if (titleEl) {
+      const priceText = booking.agreedPriceUsd !== null && booking.agreedPriceUsd !== undefined
+        ? `Locked $${booking.agreedPriceUsd} USD`
+        : (booking.indicativeEstimateUsd !== null ? `Est. $${booking.indicativeEstimateUsd} USD` : '');
+      titleEl.textContent = `${booking.publicRef || booking.id} · ${booking.pickupTown} → ${booking.destinationTown}${priceText ? ` (${priceText})` : ''}`;
+    }
+    if (statusEl) statusEl.textContent = booking.status.replace('_', ' ').toUpperCase();
+
+    threadEl.innerHTML = (messages || []).length
+      ? messages
+          .map((m) => {
+            if (m.messageType === 'system') {
+              return `<div class="msg-bubble is-system">${escapeHtml(m.body)}</div>`;
+            }
+            if (m.messageType === 'offer') {
+              const canRespond = state.user?.role === 'sender' && m.offerStatus === 'pending';
+              return `
+                <div class="msg-bubble is-offer">
+                  <div class="card-top-row">
+                    <strong>Counter-Offer: $${escapeHtml(m.offerAmountUsd)} USD</strong>
+                    <span class="badge badge-neutral">${escapeHtml((m.offerStatus || 'pending').toUpperCase())}</span>
+                  </div>
+                  <p class="small">${escapeHtml(m.body)}${m.offerTerms ? ` — ${escapeHtml(m.offerTerms)}` : ''}</p>
+                  ${
+                    canRespond
+                      ? `<div class="btn-row mt-sm">
+                          <button type="button" class="btn btn-sm btn-primary offer-respond-btn" data-req="${escapeHtml(booking.id)}" data-offer="${escapeHtml(m.id)}" data-action="accept">Accept Offer</button>
+                          <button type="button" class="btn btn-sm btn-outline offer-respond-btn" data-req="${escapeHtml(booking.id)}" data-offer="${escapeHtml(m.id)}" data-action="reject">Decline</button>
+                        </div>`
+                      : ''
+                  }
+                </div>`;
+            }
+            return `
+              <div class="msg-bubble">
+                <span class="small muted">${escapeHtml(m.senderRole === 'operator' ? 'Driver' : 'Sender')}</span>
+                <p class="small" style="margin:0.2rem 0 0;">${escapeHtml(m.body)}</p>
+              </div>`;
+          })
+          .join('')
+      : '<p class="muted small">No messages yet. Start coordinating pickup/handover below.</p>';
+
+    const isClosed = ['delivered', 'cancelled'].includes(booking.status);
+    if (sendForm) sendForm.hidden = isClosed;
+    if (offerForm) {
+      const priceLocked = booking.agreedPriceUsd !== null && booking.agreedPriceUsd !== undefined;
+      offerForm.hidden = isClosed || state.user?.role !== 'operator' || priceLocked;
+    }
+  } catch (err) {
+    threadEl.innerHTML = `<p class="muted small">Unable to load thread: ${escapeHtml(err.message)}</p>`;
+  }
+}
+
+$('#msg-convo-list')?.addEventListener('click', (e) => {
+  const btn = e.target.closest('[data-chat-req]');
+  if (!btn) return;
+  activeChatRequestId = btn.dataset.chatReq;
+  loadMessagesWorkspace();
+});
+
+$('#msg-thread-list')?.addEventListener('click', async (e) => {
+  const btn = e.target.closest('.offer-respond-btn');
+  if (!btn) return;
+  try {
+    await apiFetch(`/api/requests/${encodeURIComponent(btn.dataset.req)}/offers/${encodeURIComponent(btn.dataset.offer)}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ action: btn.dataset.action }),
+    });
+    showToast(btn.dataset.action === 'accept' ? 'Offer accepted and price locked!' : 'Offer declined.');
+    await loadBookingThread(btn.dataset.req);
+  } catch (err) {
+    showToast(err.message);
+  }
+});
+
+$('#msg-send-form')?.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  if (!activeChatRequestId) return;
+  const input = $('#msg-body-input');
+  const body = input?.value.trim() || '';
+  if (!body) return;
+  try {
+    await apiFetch(`/api/requests/${encodeURIComponent(activeChatRequestId)}/messages`, {
+      method: 'POST',
+      body: JSON.stringify({ messageType: 'text', body }),
+    });
+    if (input) input.value = '';
+    await loadBookingThread(activeChatRequestId);
+  } catch (err) {
+    showToast(err.message);
+  }
+});
+
+$('#msg-offer-form')?.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  if (!activeChatRequestId) return;
+  const amount = Number($('#msg-offer-amount')?.value || 0);
+  const terms = $('#msg-offer-terms')?.value.trim() || '';
+  if (!amount || amount <= 0) {
+    showToast('Please enter a valid counter-offer amount.');
+    return;
+  }
+  try {
+    await apiFetch(`/api/requests/${encodeURIComponent(activeChatRequestId)}/messages`, {
+      method: 'POST',
+      body: JSON.stringify({
+        messageType: 'offer',
+        body: `Proposed updated quote of $${amount} USD`,
+        offerAmountUsd: amount,
+        offerTerms: terms,
+      }),
+    });
+    e.target.reset();
+    showToast('Counter-offer sent to sender.');
+    await loadBookingThread(activeChatRequestId);
+  } catch (err) {
+    showToast(err.message);
+  }
+});
+
+async function loadDeliveriesAndContext() {
+  const list = $('#deliveries-list');
+  if (!list) return;
+  if (!state.user) {
+    list.innerHTML = '<p class="muted small">Sign in to view your persisted delivery requests.</p>';
+    renderOverviewAndContext();
+    return;
+  }
+  try {
+    const { requests } = await apiFetch('/api/requests');
+    state.requests = requests || [];
+    renderOverviewAndContext();
+    state.requests = requests || [];
+    if (!state.requests.length) {
+      list.innerHTML = '<p class="muted small">No deliveries yet. Use Find a Driver to send a package or Operator Trips to publish a route.</p>';
+    } else {
+      list.innerHTML = state.requests
+        .map(
+          (r) => `
+          <div class="request-item">
+            <div class="card-top-row">
+              <strong>${escapeHtml(r.pickupTown)} → ${escapeHtml(r.destinationTown)} · <span class="muted">${escapeHtml(r.publicRef || r.id)}</span></strong>
+              <span class="badge badge-neutral">${escapeHtml(r.status.replace('_', ' ').toUpperCase())}</span>
+            </div>
+            <p class="small">${escapeHtml(r.description)}</p>
+          </div>`
+        )
+        .join('');
+    }
+    renderOverviewAndContext();
+  } catch (err) {
+    list.innerHTML = `<p class="muted small">Unable to load deliveries: ${escapeHtml(err.message)}</p>`;
+  }
+}
+
+async function loadNotificationsView() {
+  const list = $('#notifications-list');
+  const ctxList = $('#ctx-notifications-list');
+  if (!state.user) {
+    if (list) list.innerHTML = '<p class="muted small">Sign in to view your delivery notifications.</p>';
+    if (ctxList) ctxList.textContent = 'Sign in to view live alerts.';
+    return;
+  }
+  try {
+    const data = await apiFetch('/api/notifications');
+    const items = data.notifications || [];
+    if (list) {
+      list.innerHTML = items.length
+        ? items
+            .map(
+              (n) => `
+              <div class="request-item">
+                <div class="card-top-row">
+                  <strong>${escapeHtml(n.route)}</strong>
+                  <span class="badge badge-neutral">${escapeHtml(n.status.replace('_', ' ').toUpperCase())}</span>
+                </div>
+                <p class="small">${escapeHtml(n.message)}</p>
+              </div>`
+            )
+            .join('')
+        : '<p class="muted small">No delivery notifications yet.</p>';
+    }
+    if (ctxList) {
+      ctxList.innerHTML = items.length
+        ? items
+            .slice(0, 3)
+            .map((n) => `<p class="small" style="margin:0.25rem 0;">• ${escapeHtml(n.message)}</p>`)
+            .join('')
+        : 'No recent alerts.';
+    }
+  } catch (err) {
+    if (list) list.innerHTML = `<p class="muted small">Unable to load notifications: ${escapeHtml(err.message)}</p>`;
+  }
+}
+
+function renderOverviewAndContext() {
+  const openTrips = (state.trips || []).filter((t) => t.status === 'open');
+  const reqs = state.requests || [];
+  const activeReqs = reqs.filter((r) => ['requested', 'accepted', 'in_transit'].includes(r.status));
+  const completedReqs = reqs.filter((r) => r.status === 'delivered');
+
+  if ($('#overview-heading')) {
+    $('#overview-heading').textContent = state.user ? `Welcome back, ${state.user.name}` : 'Welcome to ReturnRoute';
+  }
+  if ($('#ov-account-status')) {
+    $('#ov-account-status').textContent = state.user
+      ? `Signed in as ${state.user.role === 'operator' ? 'Transport Operator' : 'Sender'} (${state.user.email}).`
+      : 'Zimbabwe spare-capacity logistics — sign in or inspect open corridors below.';
+  }
+  if ($('#ov-open-trips')) $('#ov-open-trips').textContent = String(openTrips.length);
+  if ($('#ov-active-deliveries')) $('#ov-active-deliveries').textContent = String(activeReqs.length);
+  if ($('#ov-completed-deliveries')) $('#ov-completed-deliveries').textContent = String(completedReqs.length);
+
+  // Featured Corridor Ring Cards (ref2.webp top row)
+  const featuredBox = $('#ov-featured-trips');
+  if (featuredBox) {
+    const featured = openTrips.slice(0, 2);
+    if (!featured.length) {
+      featuredBox.innerHTML = `
+        <div class="card neu-tile ov-trip-tile">
+          <span class="ov-tile-kicker">Open Corridors</span>
+          <strong class="ov-tile-route">No active trips listed</strong>
+          <p class="small muted">Transport operators can list a return leg to appear here.</p>
+        </div>`;
+    } else {
+      featuredBox.innerHTML = featured
+        .map((t, idx) => {
+          const cap = Math.max(1, Number(t.capacityKg || t.availableCapacityKg || 100));
+          const avail = Math.max(0, Number(t.availableCapacityKg || 0));
+          const pct = Math.min(100, Math.round((avail / cap) * 100));
+          const dashOffset = Math.round(157 - (157 * pct) / 100);
+          return `
+            <button type="button" class="card neu-tile ov-trip-tile" data-ov-trip-id="${escapeHtml(t.id)}">
+              <div class="ov-tile-head">
+                <span class="ov-tile-kicker">${escapeHtml(t.vehicleType || 'Corridor')}</span>
+                <span class="badge badge-neutral">${pct}% open</span>
+              </div>
+              <strong class="ov-tile-route">${escapeHtml(t.origin)} → ${escapeHtml(t.destination)}</strong>
+              <div class="ov-ring-wrap">
+                <svg class="ov-ring-svg" viewBox="0 0 64 64" aria-hidden="true">
+                  <circle class="ov-ring-track" cx="32" cy="32" r="25" />
+                  <circle class="ov-ring-fill ${idx === 1 ? 'ov-ring-emerald' : ''}" cx="32" cy="32" r="25" stroke-dasharray="157" stroke-dashoffset="${dashOffset}" />
+                </svg>
+                <span class="ov-ring-label">${avail} kg</span>
+              </div>
+              <span class="small muted">${escapeHtml(t.operatorName || 'Verified Driver')} · ${escapeHtml(t.departureDate || 'Scheduled')}</span>
+            </button>`;
+        })
+        .join('');
+      featuredBox.querySelectorAll('[data-ov-trip-id]').forEach((card) => {
+        card.addEventListener('click', () => {
+          state.selectedTripId = card.dataset.ovTripId;
+          switchView('explore');
+        });
+      });
+    }
+  }
+
+  // Recent Deliveries / Open Corridors Horizontal Row List (ref2.webp + REF2.jpg)
+  const recentBox = $('#ov-recent-deliveries');
+  if (recentBox) {
+    const activeFilter = state.ovFilter === 'complete' ? 'complete' : 'ongoing';
+    const filteredReqs = activeFilter === 'complete' ? completedReqs : activeReqs;
+    if (!state.user) {
+      // Show live open corridor rows for guests so the dashboard feels alive and useful
+      const guestTrips = activeFilter === 'complete' ? [] : openTrips.slice(0, 3);
+      recentBox.innerHTML = guestTrips.length
+        ? guestTrips
+            .map(
+              (t) => `
+              <div class="ov-row-bar" data-ov-row-trip="${escapeHtml(t.id)}">
+                <span class="ov-status-dot is-gold" aria-hidden="true"></span>
+                <strong class="ov-row-route">${escapeHtml(t.origin)} → ${escapeHtml(t.destination)}</strong>
+                <span class="ov-row-meta small muted">${escapeHtml(t.operatorName || 'Driver')}</span>
+                <span class="ov-row-meta small muted">${escapeHtml(t.departureDate || 'Open')}</span>
+                <span class="ov-row-meta small">${Number(t.availableCapacityKg || 0)} kg</span>
+                <span class="badge badge-neutral">OPEN</span>
+              </div>`
+            )
+            .join('')
+        : '<div class="ov-row-bar"><span class="ov-status-dot" aria-hidden="true"></span><span class="muted small">Sign in to view your active and completed deliveries.</span></div>';
+    } else if (!filteredReqs.length) {
+      recentBox.innerHTML = `<div class="ov-row-bar"><span class="ov-status-dot" aria-hidden="true"></span><span class="muted small">${
+        activeFilter === 'complete' ? 'No completed deliveries yet.' : 'No ongoing deliveries. Click "+ Send Package" to book a corridor.'
+      }</span></div>`;
+    } else {
+      recentBox.innerHTML = filteredReqs
+        .slice(0, 4)
+        .map(
+          (r) => `
+          <div class="ov-row-bar">
+            <span class="ov-status-dot ${r.status === 'delivered' ? 'is-emerald' : 'is-gold'}" aria-hidden="true"></span>
+            <strong class="ov-row-route">${escapeHtml(r.pickupTown)} → ${escapeHtml(r.destinationTown)}</strong>
+            <span class="ov-row-meta small muted">${escapeHtml(r.publicRef || r.id)}</span>
+            <span class="ov-row-meta small muted">${escapeHtml(r.description || 'Parcel')}</span>
+            <span class="badge badge-neutral">${escapeHtml(r.status.replace('_', ' ').toUpperCase())}</span>
+          </div>`
+        )
+        .join('');
+    }
+  }
+
+  // Corridor Capacity Pill Bars (ref.avif)
+  const barsBox = $('#ov-capacity-bars');
+  if (barsBox) {
+    const barTrips = openTrips.slice(0, 5);
+    if (barTrips.length) {
+      const maxCap = Math.max(100, ...barTrips.map((t) => Number(t.availableCapacityKg || 0)));
+      barsBox.innerHTML = barTrips
+        .map((t, idx) => {
+          const avail = Math.max(0, Number(t.availableCapacityKg || 0));
+          const h = Math.max(18, Math.round((avail / maxCap) * 100));
+          const code = (t.destination || 'ZIM').slice(0, 3).toUpperCase();
+          return `
+            <div class="ov-pill-bar-col" title="${escapeHtml(t.origin)} → ${escapeHtml(t.destination)}: ${avail} kg">
+              <div class="ov-pill-track"><div class="ov-pill-fill ${idx % 2 === 1 ? 'is-teal' : ''}" style="height:${h}%"></div></div>
+              <span class="ov-pill-town">${escapeHtml(code)}</span>
+            </div>`;
+        })
+        .join('');
+    }
+  }
+
+  // Activity Mix Donut Arcs
+  const totalMix = Math.max(1, activeReqs.length + completedReqs.length);
+  const activeArc = $('#ov-mix-active-arc');
+  const doneArc = $('#ov-mix-done-arc');
+  if (activeArc && doneArc) {
+    const c = 188.5;
+    const activeLen = (activeReqs.length / totalMix) * c;
+    const doneLen = (completedReqs.length / totalMix) * c;
+    activeArc.setAttribute('stroke-dashoffset', String(Math.round(c - activeLen)));
+    doneArc.setAttribute('stroke-dashoffset', String(Math.round(c - doneLen)));
+  }
+
+  const selectedTrip = (state.trips || []).find((t) => t.id === state.selectedTripId) || openTrips[0];
+  if ($('#ov-route-pickup')) {
+    $('#ov-route-pickup').textContent = selectedTrip ? selectedTrip.origin : 'Harare';
+  }
+  if ($('#ov-route-dropoff')) {
+    $('#ov-route-dropoff').textContent = selectedTrip ? selectedTrip.destination : 'Bulawayo';
+  }
+  if ($('#ov-tracking-summary')) {
+    $('#ov-tracking-summary').textContent = selectedTrip
+      ? `${selectedTrip.vehicleType || 'Vehicle'} · ${selectedTrip.availableCapacityKg} kg open · ${selectedTrip.operatorName}`
+      : 'Inspect live corridor routes, pickup/delivery towns, and active trips on the dedicated Tracking page.';
+  }
+  if ($('#ctx-corridor-text')) {
+    $('#ctx-corridor-text').textContent = selectedTrip
+      ? `${selectedTrip.origin} → ${selectedTrip.destination} · ${selectedTrip.vehicleType} (${selectedTrip.availableCapacityKg} kg open)`
+      : 'Select a trip on Tracking to inspect route details.';
+  }
+
+  const latestActive = activeReqs[0] || reqs[0];
+  if ($('#ctx-booking-badge')) {
+    $('#ctx-booking-badge').textContent = latestActive ? latestActive.status.replace('_', ' ').toUpperCase() : 'Idle';
+  }
+  if ($('#ctx-booking-text')) {
+    $('#ctx-booking-text').textContent = latestActive
+      ? `${latestActive.publicRef || latestActive.id}: ${latestActive.pickupTown} → ${latestActive.destinationTown}`
+      : 'No active booking selected yet.';
+  }
+}
+
+document.querySelectorAll('[data-ov-filter]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    state.ovFilter = btn.dataset.ovFilter === 'complete' ? 'complete' : 'ongoing';
+    document.querySelectorAll('[data-ov-filter]').forEach((b) => {
+      b.classList.toggle('is-active', b === btn);
+    });
+    renderOverviewAndContext();
+  });
+});
+
+async function loadRouteWeatherPreview(pickupTown, destinationTown, travelDate = '') {
+  const box = $('#tracking-weather-body');
+  if (!box || !pickupTown || !destinationTown) return;
+  try {
+    const [w1, w2] = await Promise.all([
+      apiFetch(`/api/weather?town=${encodeURIComponent(pickupTown)}&travelDate=${encodeURIComponent(travelDate)}`),
+      apiFetch(`/api/weather?town=${encodeURIComponent(destinationTown)}&travelDate=${encodeURIComponent(travelDate)}`),
+    ]);
+    const renderTownWeather = (w) => {
+      if (!w?.available) {
+        const msg = w?.mode === 'disabled'
+          ? 'Live weather API is OFF (enable Present in Presenter Controls).'
+          : 'Weather forecast unavailable right now.';
+        return `<div class="request-item"><strong>${escapeHtml(w?.town || 'Town')}</strong><p class="small muted">${escapeHtml(msg)}</p></div>`;
+      }
+      const td = w.travelDayForecast;
+      const daysHtml = (w.forecastDays || []).slice(0, 7).map((d) =>
+        `<span class="badge badge-neutral">${escapeHtml(d.date.slice(5))}: ${escapeHtml(d.tempMinC)}–${escapeHtml(d.tempMaxC)}°C (${escapeHtml(d.rainProbabilityPct ?? 0)}% rain)</span>`
+      ).join(' ');
+      return `
+        <div class="request-item">
+          <div class="card-top-row">
+            <strong>${escapeHtml(w.town)} · ${escapeHtml(w.current?.condition || 'Forecast')} (${escapeHtml(w.current?.temperatureC ?? '—')}°C)</strong>
+            <span class="badge badge-neutral">${escapeHtml(td ? td.rainRisk : '7-day forecast')}</span>
+          </div>
+          ${td ? `<p class="small">Planned travel day (${escapeHtml(td.date)}): ${escapeHtml(td.condition)}, ${escapeHtml(td.rainProbabilityPct ?? 0)}% rain risk (${escapeHtml(td.precipitationMm ?? 0)} mm).</p>` : ''}
+          <div style="display:flex; flex-wrap:wrap; gap:0.3rem; margin-top:0.35rem;">${daysHtml}</div>
+        </div>
+      `;
+    };
+    box.innerHTML = `${renderTownWeather(w1)}${renderTownWeather(w2)}`;
+  } catch {
+    box.innerHTML = '<p class="muted small">Weather forecast unavailable right now.</p>';
+  }
+}
+
+let trackingLiveMarker = null;
+
+async function loadTrackingWorkspace() {
+  const sel = $('#tracking-booking-select');
+  const body = $('#tracking-info-body');
+  const controls = $('#tracking-driver-controls');
+  if (!sel || !body) return;
+
+  if (!state.user) {
+    sel.innerHTML = '<option value="">Sign in to track a booking</option>';
+    body.innerHTML = '<p class="muted small">Sign in and select an active booking to view planned vs. completed stops, routing status, and live driver location (when shared).</p>';
+    if (controls) controls.hidden = true;
+    return;
+  }
+
+  const reqs = state.requests || [];
+  if (!reqs.length) {
+    sel.innerHTML = '<option value="">No bookings yet</option>';
+    body.innerHTML = '<p class="muted small">No active bookings yet.</p>';
+    if (controls) controls.hidden = true;
+    return;
+  }
+
+  const prevVal = sel.value;
+  sel.innerHTML = reqs
+    .map((r) => `<option value="${escapeHtml(r.id)}">${escapeHtml(r.publicRef || r.id)} · ${escapeHtml(r.pickupTown)} → ${escapeHtml(r.destinationTown)}</option>`)
+    .join('');
+  if (prevVal && reqs.some((r) => r.id === prevVal)) sel.value = prevVal;
+
+  await renderSelectedBookingTracking(sel.value);
+}
+
+async function renderSelectedBookingTracking(requestId) {
+  const body = $('#tracking-info-body');
+  const controls = $('#tracking-driver-controls');
+  if (!body || !requestId) return;
+
+  try {
+    const data = await apiFetch(`/api/requests/${encodeURIComponent(requestId)}/tracking`);
+    const b = data.booking;
+    const t = data.tracking;
+    const plannedStops = data.trip?.plannedStops || [];
+    const completedStops = t?.completedStops || [];
+    const live = t?.liveLocation;
+
+    if (controls) {
+      const canShare = state.user?.role === 'operator' && !['delivered', 'cancelled'].includes(b.status);
+      controls.hidden = !canShare;
+    }
+
+    body.innerHTML = `
+      <div class="request-item">
+        <div class="card-top-row">
+          <strong>${escapeHtml(b.publicRef || b.id)} · ${escapeHtml(b.pickupTown)} → ${escapeHtml(b.destinationTown)}</strong>
+          <span class="badge badge-neutral">${escapeHtml(b.status.replace('_', ' ').toUpperCase())}</span>
+        </div>
+        <p class="small"><strong>Planned Stops:</strong> ${escapeHtml(plannedStops.length ? plannedStops.join(' → ') : 'Direct route')}</p>
+        <p class="small"><strong>Completed Stops:</strong> ${escapeHtml(completedStops.length ? completedStops.join(', ') : 'None recorded yet')}</p>
+        ${t?.routeChangedNote ? `<p class="small"><strong>Route Notice:</strong> ${escapeHtml(t.routeChangedNote)}</p>` : ''}
+        <p class="small"><strong>Routing:</strong> ${escapeHtml(data.route?.distanceText ? `${data.route.distanceText} · ${data.route.durationText} (${data.route.provider || 'Routing'})` : (data.route?.note || 'Live road routing unavailable (ORS key unconfigured).'))}</p>
+        <p class="small muted"><strong>Live Vehicle Location:</strong> ${
+          live
+            ? `${live.lat.toFixed(4)}, ${live.lng.toFixed(4)}${live.remainingKm !== null ? ` · ${live.remainingKm} km remaining` : ''}${live.speedKmh !== null ? ` · ${live.speedKmh} km/h` : ''} (${live.stale ? 'Stale' : 'Updated'} ${new Date(live.recordedAt).toLocaleTimeString()})`
+            : 'Not currently shared by driver.'
+        }</p>
+      </div>
+    `;
+
+    if (leafletMap) {
+      if (trackingLiveMarker) {
+        leafletMap.removeLayer(trackingLiveMarker);
+        trackingLiveMarker = null;
+      }
+      if (live) {
+        trackingLiveMarker = window.L.circleMarker([live.lat, live.lng], {
+          radius: 8,
+          color: '#ffffff',
+          weight: 2,
+          fillColor: '#34c76a',
+          fillOpacity: 1,
+        }).addTo(leafletMap).bindTooltip('Driver Live Position');
+      }
+    }
+  } catch (err) {
+    body.innerHTML = `<p class="muted small">Unable to load tracking: ${escapeHtml(err.message)}</p>`;
+  }
+}
+
+$('#tracking-booking-select')?.addEventListener('change', (e) => {
+  renderSelectedBookingTracking(e.target.value);
+});
+
+$('#share-live-loc-btn')?.addEventListener('click', () => {
+  const reqId = $('#tracking-booking-select')?.value;
+  if (!reqId) return;
+  if (!navigator.geolocation) {
+    showToast('Device geolocation is not supported in this browser.');
+    return;
+  }
+  navigator.geolocation.getCurrentPosition(
+    async (pos) => {
+      try {
+        const speedKmh = pos.coords.speed && pos.coords.speed > 0 ? Number((pos.coords.speed * 3.6).toFixed(1)) : null;
+        await apiFetch(`/api/requests/${encodeURIComponent(reqId)}/location`, {
+          method: 'POST',
+          body: JSON.stringify({
+            sharingEnabled: true,
+            lat: pos.coords.latitude,
+            lng: pos.coords.longitude,
+            speedKmh,
+          }),
+        });
+        showToast('Live location shared for this booking.');
+        renderSelectedBookingTracking(reqId);
+      } catch (err) {
+        showToast(err.message);
+      }
+    },
+    () => showToast('Location permission denied or unavailable.')
+  );
+});
+
+$('#stop-live-loc-btn')?.addEventListener('click', async () => {
+  const reqId = $('#tracking-booking-select')?.value;
+  if (!reqId) return;
+  try {
+    await apiFetch(`/api/requests/${encodeURIComponent(reqId)}/location`, {
+      method: 'POST',
+      body: JSON.stringify({ sharingEnabled: false }),
+    });
+    showToast('Live location sharing stopped.');
+    renderSelectedBookingTracking(reqId);
+  } catch (err) {
+    showToast(err.message);
+  }
+});
+
+// Stage F & G: Account Profile, Privacy & 10 Southern African Languages
+function applyLanguage(langCode, persistRemote = true) {
+  const locales = window.RETURNROUTE_LOCALES;
+  if (!locales) return;
+  const meta = locales.SUPPORTED_LANGUAGES.find((l) => l.code === langCode) || locales.SUPPORTED_LANGUAGES[0];
+  const strings = locales.LOCALE_STRINGS[meta.code] || locales.LOCALE_STRINGS.en;
+  localStorage.setItem('returnroute-lang', meta.code);
+  document.documentElement.lang = meta.code;
+
+  if ($('#topbar-lang-select')) $('#topbar-lang-select').value = meta.code;
+  if ($('#profile-language')) $('#profile-language').value = meta.code;
+  if ($('#lang-coverage-hint')) {
+    $('#lang-coverage-hint').textContent = meta.coverage === 'complete'
+      ? `${meta.name}: full interface coverage.`
+      : `${meta.name} (${meta.nativeName}): navigation & core labels translated; remaining secondary text in English (partial coverage).`;
+  }
+
+  const navMap = {
+    overview: strings.nav_overview,
+    sender: strings.nav_find,
+    deliveries: strings.nav_deliveries,
+    explore: strings.nav_tracking,
+    messages: strings.nav_messages,
+    notifications: strings.nav_notifications,
+    auth: strings.nav_account,
+    safety: strings.nav_help,
+  };
+  $$('.rail-btn').forEach((btn) => {
+    const label = btn.querySelector('.rail-label');
+    if (label && navMap[btn.dataset.view]) label.textContent = navMap[btn.dataset.view];
+  });
+  if ($('[data-goto="sender"].btn-primary')) $('[data-goto="sender"].btn-primary').textContent = strings.cta_send;
+  if ($('[data-goto="operator"].btn-outline')) $('[data-goto="operator"].btn-outline').textContent = strings.cta_list_trip;
+  if ($('[data-goto="explore"].btn-primary')) $('[data-goto="explore"].btn-primary').textContent = strings.cta_open_tracking;
+  if (!state.user && $('#overview-heading')) $('#overview-heading').textContent = strings.welcome_guest;
+
+  if (persistRemote && state.user) {
+    apiFetch('/api/account/profile', {
+      method: 'PATCH',
+      body: JSON.stringify({ preferredLanguage: meta.code }),
+    }).catch(() => {});
+  }
+}
+
+$('#topbar-lang-select')?.addEventListener('change', (e) => {
+  applyLanguage(e.target.value, true);
+});
+
+async function loadAccountProfile() {
+  if (!state.user) return;
+  try {
+    const { profile, onboardingChecklist } = await apiFetch('/api/account/profile');
+    if ($('#profile-display-name') && profile.displayName) $('#profile-display-name').value = profile.displayName;
+    if ($('#profile-phone') && profile.phone) $('#profile-phone').value = profile.phone;
+    if ($('#profile-notify-inapp')) $('#profile-notify-inapp').checked = Boolean(profile.notifyInApp);
+    if ($('#profile-notify-email')) $('#profile-notify-email').checked = Boolean(profile.notifyEmail);
+    if ($('#profile-saved-area') && profile.savedAreas?.[0]) {
+      const a = profile.savedAreas[0];
+      $('#profile-saved-area').value = a.area ? `${a.town} - ${a.area}` : a.town;
+    }
+    if (profile.preferredLanguage) {
+      applyLanguage(profile.preferredLanguage, false);
+    }
+    if ($('#account-onboarding-list') && Array.isArray(onboardingChecklist)) {
+      $('#account-onboarding-list').innerHTML = onboardingChecklist
+        .map((c) => `<li>${c.complete ? '✓' : '○'} ${escapeHtml(c.label)}</li>`)
+        .join('');
+    }
+  } catch {
+    // Non-blocking
+  }
+}
+
+$('#account-profile-form')?.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  if (!state.user) return;
+  const displayName = $('#profile-display-name')?.value.trim();
+  const phone = $('#profile-phone')?.value.trim();
+  const preferredLanguage = $('#profile-language')?.value || 'en';
+  const notifyInApp = Boolean($('#profile-notify-inapp')?.checked);
+  const notifyEmail = Boolean($('#profile-notify-email')?.checked);
+  const areaRaw = $('#profile-saved-area')?.value.trim() || '';
+
+  const payload = { preferredLanguage, notifyInApp, notifyEmail };
+  if (displayName && displayName.length >= 2) payload.displayName = displayName;
+  if (phone) payload.phone = phone;
+  if (areaRaw) {
+    const [townPart, ...rest] = areaRaw.split('-');
+    payload.savedAreas = [{ label: 'Primary', town: townPart.trim(), area: rest.join('-').trim() }];
+  }
+
+  try {
+    const { profile } = await apiFetch('/api/account/profile', {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    });
+    if (profile.displayName) {
+      state.user.name = profile.displayName;
+      updateAuthUI();
+    }
+    applyLanguage(profile.preferredLanguage || preferredLanguage, false);
+    await loadAccountProfile();
+    showToast('Account profile saved.');
+  } catch (err) {
+    showToast(err.message);
+  }
+});
+
+$('#delete-account-btn')?.addEventListener('click', async () => {
+  if (!state.user) return;
+  if (!window.confirm('Delete your ReturnRoute account and profile? This cannot be undone.')) return;
+  try {
+    await apiFetch('/api/account', { method: 'DELETE' });
+    state.token = null;
+    state.user = null;
+    localStorage.removeItem('returnroute-token');
+    updateAuthUI();
+    renderOverviewAndContext();
+    showToast('Your account has been deleted.');
+  } catch (err) {
+    showToast(err.message);
+  }
+});
 
 initApp();

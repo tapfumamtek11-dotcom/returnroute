@@ -1,10 +1,11 @@
-const CACHE_NAME = 'returnroute-shell-v2';
+const CACHE_NAME = 'returnroute-shell-v5';
 const SHELL_ASSETS = [
   '/',
   '/index.html',
   '/styles.css',
+  '/locales.js',
   '/app.js',
-  '/assets/returnroute-logo.jpg',
+  '/assets/returnroute-logo.svg',
   '/assets/zimbabwe-corridor-map.svg',
   '/assets/joseph-logo.jpg',
 ];

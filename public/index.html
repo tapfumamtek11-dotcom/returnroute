@@ -11,6 +11,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&family=Cormorant+Garamond:ital,wght@0,400;0,600;1,400&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.1.0/dist/maplibre-gl.css" crossorigin="" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
   <link rel="stylesheet" href="styles.css" />
 </head>
@@ -46,31 +47,48 @@
   </div>
 
   <div class="app-shell">
-    <!-- Desktop Left Indigo Icon Rail (inspired by REF.jpg) -->
+    <!-- Desktop Left Persistent Navigation -->
     <aside class="side-rail" aria-label="Primary navigation">
       <div class="rail-brand" title="ReturnRoute">
         <img src="assets/returnroute-logo.svg" alt="ReturnRoute logo" class="brand-logo-img" />
+        <span class="rail-brand-text">ReturnRoute</span>
       </div>
 
       <nav class="rail-nav">
-        <button type="button" class="rail-btn is-active" data-view="explore" title="Explore Corridors & Trips" aria-label="Explore Corridors & Trips">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21"/><line x1="9" y1="3" x2="9" y2="18"/><line x1="15" y1="6" x2="15" y2="21"/></svg>
-          <span class="rail-label">Map</span>
+        <button type="button" class="rail-btn is-active" data-view="overview" title="Overview" aria-label="Overview">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
+          <span class="rail-label">Overview</span>
         </button>
-        <button type="button" class="rail-btn" data-view="sender" title="Send an Item" aria-label="Send an Item">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>
-          <span class="rail-label">Send</span>
+        <button type="button" class="rail-btn" data-view="sender" title="Find a Driver &amp; Send a Package" aria-label="Find a Driver">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>
+          <span class="rail-label">Find a Driver</span>
         </button>
-        <button type="button" class="rail-btn" data-view="operator" title="Operator Dashboard" aria-label="Operator Dashboard">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="1" y="3" width="15" height="13"/><polygon points="16 8 20 8 23 11 23 16 16 16 16 8"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/></svg>
-          <span class="rail-label">Trips</span>
+        <button type="button" class="rail-btn" data-view="deliveries" title="My Deliveries &amp; Trips" aria-label="My Deliveries">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="1" y="3" width="15" height="13"/><polygon points="16 8 20 8 23 11 23 16 16 16 16 8"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/></svg>
+          <span class="rail-label">My Deliveries</span>
+        </button>
+        <button type="button" class="rail-btn" data-view="explore" title="Tracking &amp; Corridor Map" aria-label="Tracking">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21"/><line x1="9" y1="3" x2="9" y2="18"/><line x1="15" y1="6" x2="15" y2="21"/></svg>
+          <span class="rail-label">Tracking</span>
+        </button>
+        <button type="button" class="rail-btn" data-view="messages" title="Booking Messages" aria-label="Messages">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+          <span class="rail-label">Messages</span>
+        </button>
+        <button type="button" class="rail-btn" data-view="notifications" title="Delivery Notifications" aria-label="Notifications">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+          <span class="rail-label">Notifications</span>
+        </button>
+        <button type="button" class="rail-btn" data-view="auth" title="Account &amp; Profile" aria-label="Account">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+          <span class="rail-label">Account</span>
         </button>
       </nav>
 
       <div class="rail-footer">
-        <button type="button" class="rail-btn" data-view="safety" title="Safety, Prohibited Items & AI Prompt" aria-label="Safety & Help">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
-          <span class="rail-label">Safety</span>
+        <button type="button" class="rail-btn" data-view="safety" title="Help, Safety &amp; Support" aria-label="Help and Support">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+          <span class="rail-label">Help &amp; Support</span>
         </button>
       </div>
     </aside>
@@ -94,6 +112,18 @@
           <span class="pill pill-demo" id="demo-mode-pill" hidden>Demo Data</span>
           <button type="button" class="btn btn-sm btn-outline" id="demo-reset-btn" hidden title="Reset fictional demo trips and requests">Reset Demo</button>
           <span class="pill pill-ai" id="ai-mode-pill">Checking AI...</span>
+          <select id="topbar-lang-select" class="btn btn-sm btn-outline" aria-label="Select language" title="Select language" style="max-width:118px;">
+            <option value="en">English</option>
+            <option value="sn">ChiShona</option>
+            <option value="nd">isiNdebele</option>
+            <option value="zu">isiZulu</option>
+            <option value="xh">isiXhosa</option>
+            <option value="st">Sesotho</option>
+            <option value="tn">Setswana</option>
+            <option value="ss">siSwati</option>
+            <option value="ve">Tshivenḓa</option>
+            <option value="ts">Xitsonga</option>
+          </select>
           <button type="button" class="btn btn-sm btn-outline" id="theme-toggle-btn" aria-pressed="false" title="Switch between Dark and Light theme">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32l1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32l1.41-1.41"/></svg>
             <span>Light</span>
@@ -102,11 +132,193 @@
         </div>
       </header>
 
+      <div class="workspace-shell is-overview-active">
       <main id="main-content" class="content-area">
         <div id="toast-container" class="toast-container" aria-live="polite"></div>
 
-        <!-- ==================== EXPLORE / MAP WORKSPACE (Google Maps Style) ==================== -->
-        <section id="view-explore" class="view is-active" aria-labelledby="explore-heading">
+        <!-- ==================== OVERVIEW WORKSPACE ==================== -->
+        <section id="view-overview" class="view is-active" aria-labelledby="overview-heading">
+          <!-- Compact Executive Header (ref.avif / ref2.webp) -->
+          <div class="ov-topbar-row">
+            <div>
+              <h1 id="overview-heading" class="ov-greeting">Welcome to ReturnRoute</h1>
+              <p class="muted small ov-subline" id="ov-account-status">Zimbabwe spare-capacity logistics — check open corridors or send a package.</p>
+            </div>
+            <div class="ov-header-actions">
+              <button type="button" class="btn btn-sm btn-outline" data-goto="operator">+ List Trip</button>
+              <button type="button" class="btn btn-sm btn-primary" data-goto="sender">+ Send Package</button>
+            </div>
+          </div>
+
+          <!-- Top 3-Column Featured Row (ref2.webp style: 2 Live Corridor Ring Cards + 1 Bold Accent Action Card) -->
+          <div class="ov-featured-grid">
+            <div id="ov-featured-trips" class="ov-featured-trips">
+              <div class="card neu-tile ov-trip-tile">
+                <div class="ov-tile-head">
+                  <span class="ov-tile-kicker">Open Corridor</span>
+                  <span class="badge badge-neutral">Loading</span>
+                </div>
+                <strong class="ov-tile-route">Harare → Bulawayo</strong>
+                <div class="ov-ring-wrap">
+                  <svg class="ov-ring-svg" viewBox="0 0 64 64" aria-hidden="true">
+                    <circle class="ov-ring-track" cx="32" cy="32" r="25" />
+                    <circle class="ov-ring-fill" cx="32" cy="32" r="25" stroke-dasharray="157" stroke-dashoffset="45" />
+                  </svg>
+                  <span class="ov-ring-label">— kg</span>
+                </div>
+                <span class="small muted">Inspecting corridor capacity…</span>
+              </div>
+              <div class="card neu-tile ov-trip-tile">
+                <div class="ov-tile-head">
+                  <span class="ov-tile-kicker">Open Corridor</span>
+                  <span class="badge badge-neutral">Loading</span>
+                </div>
+                <strong class="ov-tile-route">Harare → Gweru</strong>
+                <div class="ov-ring-wrap">
+                  <svg class="ov-ring-svg" viewBox="0 0 64 64" aria-hidden="true">
+                    <circle class="ov-ring-track" cx="32" cy="32" r="25" />
+                    <circle class="ov-ring-fill ov-ring-emerald" cx="32" cy="32" r="25" stroke-dasharray="157" stroke-dashoffset="65" />
+                  </svg>
+                  <span class="ov-ring-label">— kg</span>
+                </div>
+                <span class="small muted">Inspecting corridor capacity…</span>
+              </div>
+            </div>
+
+            <div class="ov-accent-tile" role="region" aria-label="Quick dispatch">
+              <div>
+                <span class="ov-accent-kicker">ReturnRoute Dispatch</span>
+                <h2 class="ov-accent-title">Send a Package</h2>
+                <p class="ov-accent-copy">Match verified return-leg boot or van space across Zimbabwe corridors.</p>
+              </div>
+              <div class="ov-accent-actions">
+                <button type="button" class="ov-accent-btn" data-goto="sender">
+                  <span class="ov-plus-circle" aria-hidden="true">+</span>
+                  <span>Find a Driver</span>
+                </button>
+                <button type="button" class="ov-accent-link" data-goto="explore">Open 3D Globe →</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Middle Horizontal Row List (ref2.webp rows + REF2.jpg Ongoing/Complete pill) -->
+          <div class="ov-rows-section mt-md">
+            <div class="ov-section-head">
+              <div class="ov-section-title-wrap">
+                <h2>Recent Deliveries &amp; Activity</h2>
+                <div class="segmented-control ov-seg" role="group" aria-label="Filter recent deliveries">
+                  <button type="button" class="seg-btn is-active" id="ov-seg-ongoing" data-ov-filter="ongoing">Ongoing</button>
+                  <button type="button" class="seg-btn" id="ov-seg-complete" data-ov-filter="complete">Complete</button>
+                </div>
+              </div>
+              <button type="button" class="btn btn-sm btn-ghost" data-goto="deliveries">View All →</button>
+            </div>
+            <div id="ov-recent-deliveries" class="ov-row-list">
+              <div class="ov-row-bar">
+                <span class="ov-status-dot" aria-hidden="true"></span>
+                <span class="muted small">Sign in to view your active and recent deliveries, or send a package to get started.</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Bottom 3-Panel Analytics & Route Timeline (ref.avif gauges/bars + REF2.jpg route card) -->
+          <div class="ov-analytics-grid mt-md">
+            <!-- Panel 1: Corridor Capacity Bars (ref.avif recessed pill tracks) -->
+            <div class="card neu-tile ov-chart-card">
+              <div class="card-top-row">
+                <div>
+                  <span class="ov-tile-kicker">Corridor Capacity</span>
+                  <h3>Available Space (kg)</h3>
+                </div>
+                <strong class="ov-kpi-inline" id="ov-open-trips">0</strong>
+              </div>
+              <div id="ov-capacity-bars" class="ov-pill-bars" aria-label="Open corridor capacity bars">
+                <div class="ov-pill-bar-col">
+                  <div class="ov-pill-track"><div class="ov-pill-fill" style="height: 45%"></div></div>
+                  <span class="ov-pill-town">HRE</span>
+                </div>
+                <div class="ov-pill-bar-col">
+                  <div class="ov-pill-track"><div class="ov-pill-fill is-teal" style="height: 60%"></div></div>
+                  <span class="ov-pill-town">BYO</span>
+                </div>
+                <div class="ov-pill-bar-col">
+                  <div class="ov-pill-track"><div class="ov-pill-fill" style="height: 35%"></div></div>
+                  <span class="ov-pill-town">GWU</span>
+                </div>
+                <div class="ov-pill-bar-col">
+                  <div class="ov-pill-track"><div class="ov-pill-fill is-teal" style="height: 50%"></div></div>
+                  <span class="ov-pill-town">MUT</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Panel 2: Activity Mix Donut + Live Counts (ref2.webp / ref.avif) -->
+            <div class="card neu-tile ov-chart-card">
+              <div class="card-top-row">
+                <div>
+                  <span class="ov-tile-kicker">Activity Summary</span>
+                  <h3>Deliveries &amp; PODs</h3>
+                </div>
+              </div>
+              <div class="ov-mix-row">
+                <div class="ov-mix-ring-wrap">
+                  <svg class="ov-mix-svg" viewBox="0 0 80 80" aria-hidden="true">
+                    <circle class="ov-ring-track" cx="40" cy="40" r="30" />
+                    <circle id="ov-mix-active-arc" class="ov-ring-fill" cx="40" cy="40" r="30" stroke-dasharray="188.5" stroke-dashoffset="120" />
+                    <circle id="ov-mix-done-arc" class="ov-ring-fill ov-ring-emerald" cx="40" cy="40" r="30" stroke-dasharray="188.5" stroke-dashoffset="155" />
+                  </svg>
+                </div>
+                <div class="ov-mix-stats">
+                  <div class="ov-mix-stat">
+                    <span class="ov-dot is-gold" aria-hidden="true"></span>
+                    <span class="small muted">Active</span>
+                    <strong class="ov-mix-num" id="ov-active-deliveries">0</strong>
+                  </div>
+                  <div class="ov-mix-stat">
+                    <span class="ov-dot is-emerald" aria-hidden="true"></span>
+                    <span class="small muted">Completed</span>
+                    <strong class="ov-mix-num" id="ov-completed-deliveries">0</strong>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Panel 3: Featured Route Timeline (REF2.jpg Pick Up -> Drop Off) -->
+            <div class="card neu-tile ov-chart-card">
+              <div class="card-top-row">
+                <div>
+                  <span class="ov-tile-kicker">Route Preview</span>
+                  <h3>Tracking</h3>
+                </div>
+                <span class="badge badge-neutral" id="ov-tracking-badge">OpenStreetMap</span>
+              </div>
+              <div class="ov-route-timeline">
+                <div class="ov-route-stop">
+                  <span class="ov-stop-dot is-pickup" aria-hidden="true"></span>
+                  <div>
+                    <span class="ov-stop-label">Pick Up</span>
+                    <strong class="ov-stop-town" id="ov-route-pickup">Harare</strong>
+                  </div>
+                </div>
+                <div class="ov-route-stop">
+                  <span class="ov-stop-dot is-dropoff" aria-hidden="true"></span>
+                  <div>
+                    <span class="ov-stop-label">Drop Off</span>
+                    <strong class="ov-stop-town" id="ov-route-dropoff">Bulawayo</strong>
+                  </div>
+                </div>
+              </div>
+              <p class="small muted ov-route-meta" id="ov-tracking-summary">Inspect live corridor routes, pickup/delivery towns, and active trips on the dedicated Tracking page.</p>
+              <div class="btn-row mt-sm">
+                <button type="button" class="btn btn-sm btn-primary" data-goto="explore">Open Tracking</button>
+                <button type="button" class="btn btn-sm btn-outline" data-goto="messages">Messages</button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ==================== TRACKING / CORRIDOR MAP WORKSPACE ==================== -->
+        <section id="view-explore" class="view" aria-labelledby="explore-heading">
           <div class="workspace-header">
             <div>
               <h1 id="explore-heading">Corridor Map &amp; Open Capacity</h1>
@@ -119,151 +331,133 @@
             </div>
           </div>
 
-          <div class="gmaps-stage neu-surface">
-            <!-- Full-Bleed Map Canvas (Leaflet + OpenStreetMap with SVG offline fallback) -->
+          <div class="gmaps-stage globe-stage neu-surface">
+            <!-- Full-Bleed MapLibre GL JS 3D Globe / 2D Map (Leaflet & SVG fallback) -->
             <div class="gmaps-canvas-wrap" id="gmaps-canvas-wrap">
-              <div id="leaflet-map-canvas" style="width:100%; height:100%; min-height:560px;"></div>
+              <div id="maplibre-globe-canvas" style="width:100%; height:100%; min-height:640px;"></div>
+              <div id="leaflet-map-canvas" style="width:100%; height:100%; min-height:640px;" hidden></div>
 
               <svg id="schematic-map-svg" class="corridor-svg" hidden viewBox="0 0 1200 896" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Dark-mode Zimbabwe primary roads and cargo corridors map">
                 <rect width="1200" height="896" fill="#0d0f14"/>
-
                 <g id="map-viewport" transform="translate(0, 0) scale(1)">
                   <image href="assets/zimbabwe-corridor-map.svg" x="0" y="0" width="1200" height="896" preserveAspectRatio="xMidYMid meet" />
-
-                  <!-- Subtle Animated Corridor Highlight Overlays (aligned to map.jpg corridors) -->
-                  <path id="route-harare-bulawayo" class="route-line" d="M 823 296 L 745 322 L 681 364 L 672 435 L 670 498 L 598 538 L 520 579" stroke="#C9A96E" stroke-width="5" stroke-opacity="0" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
-                  <path id="route-harare-mutare" class="route-line" d="M 823 296 L 874 350 L 950 385 L 966 432 L 1002 449" stroke="#dfc08a" stroke-width="5" stroke-opacity="0" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
-                  <path id="route-harare-masvingo" class="route-line" d="M 823 296 L 798 370 L 760 442 L 774 510 L 772 576" stroke="#dfc08a" stroke-width="5" stroke-opacity="0" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
-                  <path id="route-harare-kariba" class="route-line" d="M 823 296 L 760 250 L 725 238 L 656 168 L 573 132" stroke="#34C76A" stroke-width="5" stroke-opacity="0" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
-                  <path id="route-bulawayo-victoria falls" class="route-line" d="M 520 579 L 474 470 L 368 388 L 238 342 L 210 311" stroke="#C9A96E" stroke-width="5" stroke-opacity="0" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
-
-                  <!-- Interactive Town Hotspots (click any town to filter trips) -->
-                  <g class="map-pin map-pin-hub" data-town-filter="Harare" tabindex="0" role="button" aria-label="Filter trips through Harare">
-                    <circle cx="823" cy="296" r="16" fill="#C9A96E" fill-opacity="0.14" stroke="#C9A96E" stroke-opacity="0.7" stroke-width="1.5"/>
-                    <circle cx="823" cy="296" r="5" fill="#C9A96E" stroke="#0d0f14" stroke-width="1.5"/>
-                    <text x="823" y="274" text-anchor="middle" class="map-pin-label">Harare</text>
-                  </g>
-                  <g class="map-pin" data-town-filter="Kadoma" tabindex="0" role="button" aria-label="Filter trips through Kadoma">
-                    <circle cx="681" cy="364" r="12" fill="#C9A96E" fill-opacity="0.1" stroke="#C9A96E" stroke-opacity="0.55" stroke-width="1.25"/>
-                    <circle cx="681" cy="364" r="3.8" fill="#C9A96E" stroke="#0d0f14" stroke-width="1.25"/>
-                    <text x="664" y="368" text-anchor="end" class="map-pin-label map-pin-label-sm">Kadoma</text>
-                  </g>
-                  <g class="map-pin" data-town-filter="Kwekwe" tabindex="0" role="button" aria-label="Filter trips through Kwekwe">
-                    <circle cx="672" cy="435" r="12" fill="#C9A96E" fill-opacity="0.1" stroke="#C9A96E" stroke-opacity="0.55" stroke-width="1.25"/>
-                    <circle cx="672" cy="435" r="3.8" fill="#C9A96E" stroke="#0d0f14" stroke-width="1.25"/>
-                    <text x="655" y="439" text-anchor="end" class="map-pin-label map-pin-label-sm">Kwekwe</text>
-                  </g>
-                  <g class="map-pin map-pin-hub" data-town-filter="Gweru" tabindex="0" role="button" aria-label="Filter trips through Gweru">
-                    <circle cx="670" cy="498" r="14" fill="#34C76A" fill-opacity="0.14" stroke="#34C76A" stroke-opacity="0.7" stroke-width="1.5"/>
-                    <circle cx="670" cy="498" r="4.5" fill="#34C76A" stroke="#0d0f14" stroke-width="1.5"/>
-                    <text x="690" y="502" text-anchor="start" class="map-pin-label">Gweru</text>
-                  </g>
-                  <g class="map-pin map-pin-hub" data-town-filter="Bulawayo" tabindex="0" role="button" aria-label="Filter trips through Bulawayo">
-                    <circle cx="520" cy="579" r="16" fill="#C9A96E" fill-opacity="0.14" stroke="#C9A96E" stroke-opacity="0.7" stroke-width="1.5"/>
-                    <circle cx="520" cy="579" r="5" fill="#C9A96E" stroke="#0d0f14" stroke-width="1.5"/>
-                    <text x="520" y="608" text-anchor="middle" class="map-pin-label">Bulawayo</text>
-                  </g>
-                  <g class="map-pin" data-town-filter="Mutare" tabindex="0" role="button" aria-label="Filter trips through Mutare">
-                    <circle cx="1002" cy="449" r="18" fill="transparent" />
-                    <circle cx="1002" cy="449" r="14" fill="#C9A96E" fill-opacity="0.12" stroke="#C9A96E" stroke-opacity="0.65" stroke-width="1.5"/>
-                    <circle cx="1002" cy="449" r="4.5" fill="#C9A96E" stroke="#0d0f14" stroke-width="1.5"/>
-                    <text x="984" y="453" text-anchor="end" class="map-pin-label">Mutare</text>
-                  </g>
-                  <g class="map-pin" data-town-filter="Masvingo" tabindex="0" role="button" aria-label="Filter trips through Masvingo">
-                    <circle cx="772" cy="576" r="14" fill="#C9A96E" fill-opacity="0.12" stroke="#C9A96E" stroke-opacity="0.65" stroke-width="1.5"/>
-                    <circle cx="772" cy="576" r="4.5" fill="#C9A96E" stroke="#0d0f14" stroke-width="1.5"/>
-                    <text x="772" y="603" text-anchor="middle" class="map-pin-label">Masvingo</text>
-                  </g>
-                  <g class="map-pin" data-town-filter="Kariba" tabindex="0" role="button" aria-label="Filter trips through Kariba">
-                    <circle cx="573" cy="132" r="14" fill="#34C76A" fill-opacity="0.14" stroke="#34C76A" stroke-opacity="0.65" stroke-width="1.5"/>
-                    <circle cx="573" cy="132" r="4.5" fill="#34C76A" stroke="#0d0f14" stroke-width="1.5"/>
-                    <text x="573" y="159" text-anchor="middle" class="map-pin-label">Kariba</text>
-                  </g>
-                  <g class="map-pin" data-town-filter="Victoria Falls" tabindex="0" role="button" aria-label="Filter trips through Victoria Falls">
-                    <circle cx="210" cy="311" r="18" fill="transparent" />
-                    <circle cx="210" cy="311" r="14" fill="#C9A96E" fill-opacity="0.12" stroke="#C9A96E" stroke-opacity="0.65" stroke-width="1.5"/>
-                    <circle cx="210" cy="311" r="4.5" fill="#C9A96E" stroke="#0d0f14" stroke-width="1.5"/>
-                    <text x="228" y="315" text-anchor="start" class="map-pin-label">Victoria Falls</text>
-                  </g>
                 </g>
               </svg>
 
-              <!-- Google Maps-style Top Overlay Pills -->
-              <div class="gmaps-top-pills">
-                <span class="badge badge-dark" id="map-mode-badge">OpenStreetMap · Corridor Map</span>
-                <span class="badge badge-neutral" id="map-route-badge">All Corridors</span>
+              <!-- Top Center Mode & Route Badges + 3D/2D Switcher -->
+              <div class="gmaps-top-pills globe-top-bar">
+                <div class="btn-row">
+                  <span class="badge badge-dark" id="map-mode-badge">MapLibre 3D Globe · OpenStreetMap</span>
+                  <span class="badge badge-neutral" id="map-route-badge">All Corridors</span>
+                </div>
+                <div class="globe-proj-toggle" role="group" aria-label="Map projection mode">
+                  <button type="button" class="chip-btn is-active" id="map-mode-3d" aria-pressed="true">3D</button>
+                  <button type="button" class="chip-btn" id="map-mode-2d" aria-pressed="false">2D</button>
+                </div>
               </div>
 
-              <!-- Google Maps-style Bottom-Right Zoom & Scale Controls -->
-              <div class="gmaps-controls" aria-label="Map zoom controls">
-                <div class="gmaps-scale-bar" aria-hidden="true">
-                  <span>100 km</span>
-                  <span class="scale-line"></span>
-                </div>
+              <!-- Zoom & Reset Controls (Bottom Center-Right beside Globe) -->
+              <div class="gmaps-controls globe-controls" aria-label="Map zoom controls">
                 <div class="gmaps-zoom-stack">
                   <button type="button" class="gmaps-ctrl-btn" id="map-zoom-in" title="Zoom in" aria-label="Zoom in">+</button>
                   <button type="button" class="gmaps-ctrl-btn" id="map-zoom-out" title="Zoom out" aria-label="Zoom out">−</button>
-                  <button type="button" class="gmaps-ctrl-btn" id="map-reset-view" title="Reset map view" aria-label="Reset map view">
+                  <button type="button" class="gmaps-ctrl-btn" id="map-reset-view" title="Reset globe view" aria-label="Reset globe view">
                     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/><line x1="12" y1="2" x2="12" y2="5"/><line x1="12" y1="19" x2="12" y2="22"/><line x1="2" y1="12" x2="5" y2="12"/><line x1="19" y1="12" x2="22" y2="12"/></svg>
                   </button>
                 </div>
               </div>
             </div>
 
-            <!-- Floating Left Drawer: Corridor Filter Chips + Trip Roster -->
-            <aside class="gmaps-left-drawer" aria-label="Available trips">
-              <div class="roster-header">
-                <span class="roster-title">Available Trips</span>
-                <span class="badge badge-neutral" id="explore-trip-count">0</span>
-              </div>
-              <div class="corridor-chips" id="corridor-filter-chips" role="group" aria-label="Filter by corridor">
-                <button type="button" class="chip-btn is-active" data-corridor-filter="">All</button>
-                <button type="button" class="chip-btn" data-corridor-filter="Harare">Harare</button>
-                <button type="button" class="chip-btn" data-corridor-filter="Gweru">Gweru</button>
-                <button type="button" class="chip-btn" data-corridor-filter="Bulawayo">Bulawayo</button>
-                <button type="button" class="chip-btn" data-corridor-filter="Mutare">Mutare</button>
-              </div>
-              <div id="explore-trips-list" class="roster-list"></div>
-            </aside>
+            <div class="globe-left-col">
+              <!-- Top-Left Card: Corridor Filter Chips + Available Trips -->
+              <aside class="gmaps-left-drawer globe-card globe-card-tl" aria-label="Available trips">
+                <div class="roster-header">
+                  <span class="roster-title">Available Trips</span>
+                  <span class="badge badge-neutral" id="explore-trip-count">0</span>
+                </div>
+                <div class="corridor-chips" id="corridor-filter-chips" role="group" aria-label="Filter by corridor">
+                  <button type="button" class="chip-btn is-active" data-corridor-filter="">All</button>
+                  <button type="button" class="chip-btn" data-corridor-filter="Harare">Harare</button>
+                  <button type="button" class="chip-btn" data-corridor-filter="Gweru">Gweru</button>
+                  <button type="button" class="chip-btn" data-corridor-filter="Bulawayo">Bulawayo</button>
+                  <button type="button" class="chip-btn" data-corridor-filter="Mutare">Mutare</button>
+                </div>
+                <div id="explore-trips-list" class="roster-list"></div>
+              </aside>
 
-            <!-- Floating Right Trip Inspector Card -->
-            <aside id="floating-trip-card" class="gmaps-right-card" aria-live="polite">
-              <div class="card-top-row">
-                <span class="badge badge-neutral" id="ftc-badge">Loading</span>
-                <span class="badge badge-ai" id="ftc-price">—</span>
-              </div>
-              <h2 id="ftc-operator" class="ftc-name">Loading trips...</h2>
-              <p id="ftc-vehicle" class="small muted">Fetching open cargo capacity</p>
-
-              <div class="route-timeline">
-                <div class="tl-step">
-                  <span class="tl-dot tl-dot-start"></span>
-                  <div>
-                    <span class="tl-label">Pick Up Origin</span>
-                    <strong id="ftc-origin">—</strong>
+              <!-- Bottom-Left Card: Active Delivery Tracking & Opt-In Driver GPS -->
+              <aside class="globe-card globe-card-bl" id="tracking-detail-panel" aria-label="Active delivery tracking">
+                <div class="card-top-row">
+                  <span class="roster-title">Delivery Tracking</span>
+                  <select id="tracking-booking-select" aria-label="Select booking to track" style="max-width: 155px; font-size:0.75rem;">
+                    <option value="">Select booking...</option>
+                  </select>
+                </div>
+                <div id="tracking-info-body" class="stack-list">
+                  <p class="muted small">Sign in and select a booking for stops &amp; live location.</p>
+                </div>
+                <div id="tracking-driver-controls" class="mt-sm" hidden>
+                  <p class="field-hint">Opt-in GPS stops automatically on delivery.</p>
+                  <div class="btn-row mt-sm">
+                    <button type="button" class="btn btn-sm btn-primary" id="share-live-loc-btn">Share GPS</button>
+                    <button type="button" class="btn btn-sm btn-outline" id="stop-live-loc-btn">Stop</button>
                   </div>
                 </div>
-                <div class="tl-step">
-                  <span class="tl-dot tl-dot-end"></span>
-                  <div>
-                    <span class="tl-label">Drop Off Destination</span>
-                    <strong id="ftc-dest">—</strong>
+              </aside>
+            </div>
+
+            <div class="globe-right-col">
+              <!-- Top-Right Card: Selected Trip Inspector -->
+              <aside id="floating-trip-card" class="gmaps-right-card globe-card globe-card-tr" aria-live="polite">
+                <div class="card-top-row">
+                  <span class="badge badge-neutral" id="ftc-badge">Loading</span>
+                  <span class="badge badge-ai" id="ftc-price">—</span>
+                </div>
+                <h2 id="ftc-operator" class="ftc-name">Loading trips...</h2>
+                <p id="ftc-vehicle" class="small muted">Fetching open cargo capacity</p>
+
+                <div class="route-timeline">
+                  <div class="tl-step">
+                    <span class="tl-dot tl-dot-start"></span>
+                    <div>
+                      <span class="tl-label">Pick Up Origin</span>
+                      <strong id="ftc-origin">—</strong>
+                    </div>
+                  </div>
+                  <div class="tl-step">
+                    <span class="tl-dot tl-dot-end"></span>
+                    <div>
+                      <span class="tl-label">Drop Off Destination</span>
+                      <strong id="ftc-dest">—</strong>
+                    </div>
                   </div>
                 </div>
-              </div>
 
-              <div class="capacity-well neu-inset">
-                <div class="capacity-bar-meta">
-                  <span class="small muted">Spare Capacity</span>
-                  <strong class="small" id="ftc-capacity">0 kg</strong>
+                <div class="capacity-well neu-inset">
+                  <div class="capacity-bar-meta">
+                    <span class="small muted">Spare Capacity</span>
+                    <strong class="small" id="ftc-capacity">0 kg</strong>
+                  </div>
+                  <div class="capacity-bar"><span id="ftc-capacity-fill" style="width: 0%"></span></div>
                 </div>
-                <div class="capacity-bar"><span id="ftc-capacity-fill" style="width: 0%"></span></div>
-              </div>
 
-              <button type="button" class="btn btn-primary btn-block" id="ftc-send-btn">
-                Send Item on This Route →
-              </button>
-            </aside>
+                <button type="button" class="btn btn-primary btn-block" id="ftc-send-btn">
+                  Send Item on This Route →
+                </button>
+              </aside>
+
+              <!-- Bottom-Right Card: 7-Day Route Weather (Open-Meteo) -->
+              <aside class="globe-card globe-card-br" aria-label="7-Day Route Weather">
+                <div class="card-top-row">
+                  <span class="roster-title">7-Day Route Weather</span>
+                  <span class="badge badge-neutral">Africa/Harare</span>
+                </div>
+                <div id="tracking-weather-body" class="stack-list globe-weather-scroll">
+                  <p class="muted small">Select a trip for Open-Meteo 7-day rain risk.</p>
+                </div>
+                <p class="field-hint mt-sm">By <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Open-Meteo.com</a> (CC BY 4.0) · Forecast</p>
+              </aside>
+            </div>
           </div>
         </section>
 
@@ -379,14 +573,19 @@
 
               <div class="field">
                 <label for="cargoPhoto">Optional Photo (JPEG, PNG, WebP · max 2 MB)</label>
+                <p class="field-hint" style="margin-bottom:0.45rem;">
+                  Add a photo of your parcel and the AI assistant can suggest package details to help you complete the form faster. You can review and edit every suggestion before submitting. A photo cannot reliably determine exact weight, internal contents or precise dimensions.
+                </p>
                 <input id="cargoPhoto" name="cargoPhoto" type="file" accept="image/jpeg,image/png,image/webp" />
                 <p class="field-hint">
-                  Privacy: Used only for cargo assessment, never published publicly. You may proceed without a photo.
+                  Privacy: Validated on upload, stored privately only when you submit a booking, and removable below before submitting.
                 </p>
                 <div id="photo-preview-wrap" class="photo-preview-wrap" hidden>
                   <img id="photo-preview-img" alt="Uploaded cargo preview" />
+                  <button type="button" class="btn btn-sm btn-primary" id="ai-suggest-photo-btn">Suggest Details (AI)</button>
                   <button type="button" class="btn btn-sm btn-outline" id="clear-photo-btn">Remove</button>
                 </div>
+                <p id="ai-photo-status" class="field-hint" hidden></p>
               </div>
 
               <div id="sender-form-error" class="alert alert-error" hidden></div>
@@ -675,16 +874,62 @@
             </div>
           </div>
 
-          <div id="auth-signed-in-card" class="card" hidden>
+          <div id="auth-signed-in-card" class="card stack-list" hidden>
             <div class="card-top-row">
-              <h2>Signed In</h2>
+              <h2>Account &amp; Privacy</h2>
               <span class="badge badge-ai" id="auth-user-role">Sender</span>
             </div>
             <p><strong id="auth-user-name">—</strong> (<span id="auth-user-email" class="muted">—</span>)</p>
-            <div style="display:flex; gap:0.65rem; flex-wrap:wrap; margin-top:0.75rem;">
-              <button type="button" class="btn btn-primary" data-goto="explore">Go to Corridor Map</button>
-              <button type="button" class="btn btn-outline" id="logout-btn">Sign Out</button>
+
+            <div class="driver-detail-box">
+              <strong class="small">Onboarding Checklist</strong>
+              <ul id="account-onboarding-list" class="clean-list small mt-sm"></ul>
             </div>
+
+            <form id="account-profile-form" class="stack-list" novalidate>
+              <div class="two-col">
+                <div class="field">
+                  <label for="profile-display-name">Display Name</label>
+                  <input id="profile-display-name" type="text" minlength="2" maxlength="60" placeholder="Your name or business" />
+                </div>
+                <div class="field">
+                  <label for="profile-phone">Private Contact Number (Never shared publicly)</label>
+                  <input id="profile-phone" type="text" maxlength="30" placeholder="+263 77 ..." />
+                </div>
+              </div>
+              <div class="two-col">
+                <div class="field">
+                  <label for="profile-language">Language (10 Southern African Languages)</label>
+                  <select id="profile-language">
+                    <option value="en">English</option>
+                    <option value="sn">Shona (ChiShona)</option>
+                    <option value="nd">isiNdebele</option>
+                    <option value="zu">isiZulu</option>
+                    <option value="xh">isiXhosa</option>
+                    <option value="st">Sesotho</option>
+                    <option value="tn">Setswana</option>
+                    <option value="ss">siSwati</option>
+                    <option value="ve">Tshivenda (Tshivenḓa)</option>
+                    <option value="ts">Xitsonga</option>
+                  </select>
+                  <p class="field-hint" id="lang-coverage-hint">English: full interface coverage.</p>
+                </div>
+                <div class="field">
+                  <label for="profile-saved-area">Saved Pickup / Drop-off Area (Town &amp; Area)</label>
+                  <input id="profile-saved-area" type="text" maxlength="80" placeholder="e.g. Harare - Msasa Industrial" />
+                </div>
+              </div>
+              <div class="checkbox-group">
+                <label class="checkbox-inline"><input type="checkbox" id="profile-notify-inapp" checked /> In-app delivery reminders</label>
+                <label class="checkbox-inline"><input type="checkbox" id="profile-notify-email" /> Email notifications (when configured)</label>
+              </div>
+              <div class="btn-row">
+                <button type="submit" class="btn btn-primary btn-sm" id="save-profile-btn">Save Profile</button>
+                <button type="button" class="btn btn-outline btn-sm" data-goto="overview">Back to Overview</button>
+                <button type="button" class="btn btn-outline btn-sm" id="logout-btn">Sign Out</button>
+                <button type="button" class="btn btn-ghost btn-sm" id="delete-account-btn" style="color:var(--clr-error);">Delete Account</button>
+              </div>
+            </form>
           </div>
 
           <div class="auth-single-col" id="auth-forms-wrap">
@@ -756,6 +1001,80 @@
           </footer>
         </section>
 
+        <!-- ==================== MY DELIVERIES WORKSPACE ==================== -->
+        <section id="view-deliveries" class="view" aria-labelledby="deliveries-heading">
+          <div class="workspace-header">
+            <div>
+              <h1 id="deliveries-heading">My Deliveries</h1>
+              <p class="muted small">Track your active bookings or switch to Operator Trips to manage cargo capacity.</p>
+            </div>
+            <div class="btn-row">
+              <button type="button" class="btn btn-sm btn-primary" data-goto="sender">+ Send a Package</button>
+              <button type="button" class="btn btn-sm btn-outline" data-goto="operator">Operator Trips</button>
+            </div>
+          </div>
+          <div id="deliveries-list" class="card stack-list">
+            <p class="muted small">Sign in to view your persisted delivery requests.</p>
+          </div>
+        </section>
+
+        <!-- ==================== MESSAGES WORKSPACE ==================== -->
+        <section id="view-messages" class="view" aria-labelledby="messages-heading">
+          <div class="workspace-header">
+            <div>
+              <h1 id="messages-heading">Messages</h1>
+              <p class="muted small">Booking-specific driver and sender communication without exposing personal phone numbers.</p>
+            </div>
+            <div class="btn-row">
+              <button type="button" class="btn btn-sm btn-outline" id="refresh-messages-btn">Refresh</button>
+              <button type="button" class="btn btn-sm btn-outline" data-goto="deliveries">My Deliveries</button>
+            </div>
+          </div>
+          <div id="messages-workspace" class="msg-layout">
+            <aside class="card stack-list" id="msg-convo-list" aria-label="Booking conversations">
+              <p class="muted small">Sign in to view booking conversations.</p>
+            </aside>
+            <div class="card msg-thread-panel" id="msg-thread-panel">
+              <div class="card-top-row" id="msg-thread-header">
+                <strong id="msg-thread-title">Select a booking conversation</strong>
+                <span class="badge badge-neutral" id="msg-thread-status">—</span>
+              </div>
+              <div id="msg-thread-list" class="stack-list msg-thread-list">
+                <p class="muted small">Choose a booking on the left to view status events, messages, and offers.</p>
+              </div>
+              <form id="msg-send-form" class="msg-send-form" hidden>
+                <input id="msg-body-input" type="text" maxlength="600" placeholder="Write a message about pickup or handover..." required />
+                <button type="submit" class="btn btn-sm btn-primary">Send</button>
+              </form>
+              <form id="msg-offer-form" class="msg-offer-form" hidden>
+                <div class="card-top-row">
+                  <strong class="small">Driver Counter-Offer (USD)</strong>
+                  <button type="button" class="btn btn-sm btn-ghost" data-goto="safety">Report Problem</button>
+                </div>
+                <div class="two-col">
+                  <input id="msg-offer-amount" type="number" min="1" max="5000" step="0.5" placeholder="Amount (USD)" required />
+                  <input id="msg-offer-terms" type="text" maxlength="240" placeholder="Terms (e.g. Door pickup included)" />
+                </div>
+                <button type="submit" class="btn btn-sm btn-outline">Send Counter-Offer</button>
+              </form>
+            </div>
+          </div>
+        </section>
+
+        <!-- ==================== NOTIFICATIONS WORKSPACE ==================== -->
+        <section id="view-notifications" class="view" aria-labelledby="notifications-heading">
+          <div class="workspace-header">
+            <div>
+              <h1 id="notifications-heading">Notifications</h1>
+              <p class="muted small">Delivery progress updates and status events for your bookings.</p>
+            </div>
+            <button type="button" class="btn btn-sm btn-outline" id="refresh-notifs-btn">Refresh</button>
+          </div>
+          <div id="notifications-list" class="card stack-list">
+            <p class="muted small">Sign in to view your delivery notifications.</p>
+          </div>
+        </section>
+
         <!-- ==================== UNLOCKED PRESENTER / DEMO CONTROLS (Code 4545) ==================== -->
         <section id="view-presenter" class="view" aria-labelledby="presenter-heading">
           <div class="workspace-header">
@@ -767,6 +1086,14 @@
           </div>
 
           <div class="two-col">
+            <div class="card">
+              <h2>Present Mode (Live APIs)</h2>
+              <p class="muted small" id="present-mode-status">Default OFF: External Weather, Geocoding, and Road Routing APIs are paused (CAIMEX remains independent).</p>
+              <div class="btn-row mt-sm">
+                <button type="button" class="btn btn-outline" id="present-mode-toggle-btn" aria-pressed="false">Present: OFF</button>
+              </div>
+            </div>
+
             <div class="card">
               <h2>Site Demo Visibility</h2>
               <p class="muted small">Toggle whether demo badges, demo pills, and demo-mode notices are visible across the site.</p>
@@ -787,26 +1114,65 @@
           </div>
         </section>
       </main>
+
+      <!-- Contextual Right Panel (Desktop >= 1220px; stacked below main content on smaller screens) -->
+      <aside class="context-rail" aria-label="Contextual summary">
+        <div class="card context-card">
+          <div class="card-top-row">
+            <span class="ctx-title">Active Booking</span>
+            <span class="badge badge-neutral" id="ctx-booking-badge">Idle</span>
+          </div>
+          <p class="small muted" id="ctx-booking-text">No active booking selected yet.</p>
+        </div>
+
+        <div class="card context-card">
+          <div class="card-top-row">
+            <span class="ctx-title">Selected Corridor</span>
+          </div>
+          <p class="small muted" id="ctx-corridor-text">Select a trip on Tracking to inspect route details.</p>
+        </div>
+
+        <div class="card context-card">
+          <div class="card-top-row">
+            <span class="ctx-title">Notifications</span>
+            <button type="button" class="btn btn-sm btn-ghost" data-goto="notifications">All</button>
+          </div>
+          <div id="ctx-notifications-list" class="small muted">No recent alerts.</div>
+        </div>
+
+        <div class="card context-card">
+          <span class="ctx-title">Help Shortcuts</span>
+          <div class="btn-row mt-sm">
+            <button type="button" class="btn btn-sm btn-outline" data-goto="safety">Prohibited Items</button>
+            <button type="button" class="btn btn-sm btn-outline" data-goto="explore">Tracking Map</button>
+          </div>
+        </div>
+      </aside>
+      </div>
     </div>
   </div>
 
-  <!-- Mobile Bottom Navigation Bar (inspired by REF2.jpg) -->
+  <!-- Mobile Bottom Navigation Bar -->
   <nav class="mobile-nav" aria-label="Mobile navigation">
-    <button type="button" class="mobile-nav-btn is-active" data-view="explore">
-      <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21"/></svg>
-      <span>Map</span>
+    <button type="button" class="mobile-nav-btn is-active" data-view="overview">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
+      <span>Home</span>
     </button>
     <button type="button" class="mobile-nav-btn" data-view="sender">
-      <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/></svg>
-      <span>Send</span>
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/></svg>
+      <span>Find</span>
     </button>
-    <button type="button" class="mobile-nav-btn" data-view="operator">
-      <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="1" y="3" width="15" height="13"/><polygon points="16 8 20 8 23 11 23 16 16 16 16 8"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/></svg>
-      <span>Operator</span>
+    <button type="button" class="mobile-nav-btn" data-view="explore">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21"/></svg>
+      <span>Track</span>
     </button>
-    <button type="button" class="mobile-nav-btn" data-view="safety">
-      <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
-      <span>Safety</span>
+    <button type="button" class="mobile-nav-btn" data-view="notifications">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+      <span>Alerts</span>
+    </button>
+    <button type="button" class="mobile-nav-btn" data-view="auth">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+      <span>Account</span>
     </button>
   </nav>
 
@@ -827,7 +1193,9 @@
     </form>
   </div>
 
+  <script src="https://unpkg.com/maplibre-gl@5.1.0/dist/maplibre-gl.js" defer crossorigin=""></script>
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" defer crossorigin=""></script>
+  <script src="locales.js" defer></script>
   <script src="app.js" defer></script>
 </body>
 </html>
