@@ -6,10 +6,9 @@
 
 export function createRateLimiter({ windowMs = 60_000, max = 60, name = 'api' } = {}) {
   const hits = new Map();
+  const MAX_TRACKED_KEYS = 5000;
 
-  // Periodic cleanup to keep memory bounded
-  const cleanupInterval = setInterval(() => {
-    const cutoff = Date.now() - windowMs;
+  function pruneExpired(cutoff) {
     for (const [key, timestamps] of hits.entries()) {
       const fresh = timestamps.filter((t) => t > cutoff);
       if (fresh.length === 0) {
@@ -18,18 +17,23 @@ export function createRateLimiter({ windowMs = 60_000, max = 60, name = 'api' } 
         hits.set(key, fresh);
       }
     }
+  }
+
+  // Periodic cleanup to keep memory bounded
+  const cleanupInterval = setInterval(() => {
+    pruneExpired(Date.now() - windowMs);
   }, windowMs);
   if (cleanupInterval.unref) cleanupInterval.unref();
 
   return function rateLimitMiddleware(req, res, next) {
-    const forwarded = req.headers['x-forwarded-for'];
-    const ip =
-      (typeof forwarded === 'string' ? forwarded.split(',')[0].trim() : null) ||
-      req.socket?.remoteAddress ||
-      'unknown';
-    const key = `${name}:${ip}`;
     const now = Date.now();
     const cutoff = now - windowMs;
+    if (hits.size > MAX_TRACKED_KEYS) {
+      pruneExpired(cutoff);
+    }
+
+    const ip = req.ip || req.socket?.remoteAddress || 'unknown';
+    const key = `${name}:${ip}`;
 
     const recent = (hits.get(key) || []).filter((t) => t > cutoff);
 
